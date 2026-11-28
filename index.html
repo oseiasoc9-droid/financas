@@ -667,18 +667,17 @@ html{overflow-x:clip}
 </style>
 <!-- VISUAL:FIM -->
 <style>/* LISTA:INICIO cor por categoria nas listas e abertura suave (Cartões e Lançamentos) */
-:root{--lsbg:#fff}
-.ilist2,#list .row.dop,#list .dayh.open{--lsbg:#ffffff;--ink:#0d2238;--mute:#5a6f86;--line:#dbe4ee;--sky:#0a6fc2;--pink:#d6336c;--amber:#9a6200;--ok:#1b8350;--pv:#4f5bd5;color:var(--ink)}
-:root[data-theme=light] :is(.ilist2,#list .row.dop,#list .dayh.open){--lsbg:#123f6e;--ink:#f2f7fc;--mute:#a9c1db;--line:#2a5d93;--sky:#8fd3ff;--pink:#ff7aa2;--amber:#ffd38f;--ok:#6fe3a8;--pv:#aab8ff}
+.ctile,#list .dayh[data-day]{background:#1f5a93!important}
+#list .dayh[data-day]{border-top-color:#2b6aa6}
+:root[data-theme=light] :is(.ctile,#list .dayh[data-day]){background:#0a6fc2!important;--ink:#fff;--mute:#d4e7fa;--amber:#ffe2a8;--ok:#b5f5d3;color:#fff}
+:root[data-theme=light] #list .dayh[data-day]{border-top-color:#2d86d1}
+:root[data-theme=light] :is(.ctile,#list .dayh[data-day]) :is(.badge,small,.dn,.chev){color:inherit}
+:root[data-theme=light] .ctile .badge.pend{color:var(--amber)}:root[data-theme=light] .ctile .badge.ok{color:var(--ok)}
+:root[data-theme=light] .ctile small,:root[data-theme=light] #list .dayh .dn{color:var(--mute)}
 .ic[style*="--ic"]{border-color:transparent!important;background:color-mix(in srgb,var(--ic) 20%,transparent);color:var(--ic)!important}
-.ilist2{background:var(--lsbg);border-radius:14px;padding:2px 12px}
-#ctdet .ilist2 .irow+.irow{border-top-color:color-mix(in srgb,var(--line) 70%,transparent)}
 #list .row{grid-template-columns:auto minmax(0,1fr) auto auto}
 #list .row>.ic{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;border:1.5px solid var(--line)}
 #list .row>.ic svg{width:18px;height:18px}
-#list .row.dop{background:var(--lsbg)!important;border-bottom-color:color-mix(in srgb,var(--line) 70%,transparent)}
-#list .dayh.open{background:var(--lsbg);color:var(--sky)}
-#list .dayh.open .chev{color:var(--sky)}
 .dayh .chev{transition:transform .25s ease}
 @media(max-width:700px){#list .row{grid-template-columns:auto minmax(0,1fr) auto}#list .row .acts{grid-column:1/-1}}
 @keyframes lsAbre{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
