@@ -371,7 +371,8 @@ function exemplo(){/* modo demonstração: dados de mentira para ver a tela */co
       {id:"x8",acc:"c3",data:d(5),desc:"CANVA* 02931",raw:"",valor:-34.9,tipo:"DEBIT",cat:"Software",st:"POSTED",loja:"Canva"}],erros:[]}}
 async function buscar(forcar){
   if(buscando||!P)return;if(!doc)await ler();
-  if(!forcar&&dados&&Date.now()-dados.ts<3*3600e3)return;
+  /* se a última busca teve conexão com erro, tenta de novo depois de 15 minutos (sem erro, 3 horas) */
+  if(!forcar&&dados&&Date.now()-dados.ts<((dados.erros||[]).length?15*60e3:3*3600e3))return;
   if(!demo()&&!doc.itens.length){erro="";return}
   buscando=true;erro="";desenha();
   try{let r;
@@ -381,6 +382,10 @@ async function buscar(forcar){
       if(x.error){const st=x.error.context&&x.error.context.status;let msg="";try{msg=(await x.error.context.json()).erro||""}catch(e){}
         throw new Error(x.error.tempo?"O banco demorou para responder. Tente de novo daqui a pouco.":st===404?"A função “banco” ainda não foi publicada no Supabase.":st===503?"Faltam as chaves do Pluggy nos segredos do Supabase.":st===403?"Esta conta não está liberada no segredo BANCO_USUARIOS do Supabase.":msg||"Não consegui falar com o Pluggy.")}
       r=x.data}
+    /* conexão que falhou agora (ex.: Pluggy fora do ar): mantém o que ela trouxe na busca anterior, para a lista não sumir */
+    const falhou=(r.erros||[]).map(e=>String(e).slice(0,8));
+    if(falhou.length&&dados){const ant=new Set((dados.contas||[]).filter(c=>falhou.some(p=>String(c.item||"").startsWith(p))).map(c=>c.id)),tem=new Set((r.contas||[]).map(c=>c.id));
+      r={...r,contas:[...(r.contas||[]),...(dados.contas||[]).filter(c=>ant.has(c.id)&&!tem.has(c.id))],txs:[...(r.txs||[]),...(dados.txs||[]).filter(t=>ant.has(t.acc)&&!tem.has(t.acc))]}}
     dados={...r,ts:Date.now()};ls.set(ck(),JSON.stringify(dados));
     const novas=(r.contas||[]).filter(c=>!doc.contas[c.id]);
     if(novas.length)await muda(b=>{for(const c of novas)if(!b.contas[c.id])b.contas[c.id]={lado:String(c.doc||"").replace(/\D/g,"").length===14?"e":"p",alvo:"",nome:c.nome,tipo:c.tipo,banco:c.banco,num:c.num}});
@@ -476,7 +481,7 @@ function desenha(){if(!el||el.hidden||!doc){conta();return}
   const {out}=fila(),semAlvo=doLado().filter(([,c])=>!c.alvo),tabs=[["fila",`Para confirmar${out.length?" ("+out.length+")":""}`],["feitos","Já lançados"],["conf","Conexões"]];
   let h=`<div class="bk-box"><div class="bk-top"><h2>Bancos</h2><button class="bk-x" data-x aria-label="Fechar">×</button></div>
     <p class="bk-m">${demo()?"Modo demonstração: dados de exemplo, nada é gravado no banco de dados.<br>":""}${buscando?"Buscando no banco…":dados?`Última busca: ${new Date(dados.ts).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}. O Meu Pluggy atualiza os bancos uma vez por dia.`:"Ainda não busquei nada."}</p>
-    ${erro?`<p class="bk-e">${esc(erro)}</p>`:""}${dados&&dados.erros&&dados.erros.length?`<p class="bk-e">Algumas conexões falharam: ${esc(dados.erros.join(" · "))}. Se pedir, reconecte o banco no Meu Pluggy.</p>`:""}
+    ${erro?`<p class="bk-e">${esc(erro)}</p>`:""}${dados&&dados.erros&&dados.erros.length?`<p class="bk-e">${dados.erros.every(e=>/\b5\d\d\b/.test(e))?`O Pluggy, o serviço que traz os bancos, está com problema agora (${dados.erros.length>1?dados.erros.length+" conexões":"uma conexão"} sem resposta). Não precisa reconectar: o app mostra o que veio na última busca e tenta de novo sozinho quando você abrir esta janela depois de 15 minutos.`:`Algumas conexões falharam: ${esc(dados.erros.join(" · "))}. Se pedir, reconecte o banco no Meu Pluggy.`}</p>`:""}
     <div class="bk-tabs">${tabs.map(([k,l])=>`<button data-aba="${k}" aria-pressed="${aba===k}">${l}</button>`).join("")}<button data-buscar ${buscando?"disabled":""}>Buscar agora</button></div>`;
   if(aba==="fila"){
     if(semAlvo.length)h+=`<p class="bk-m"><span class="bk-b pend" style="margin:0 6px 0 0">atenção</span>${semAlvo.length>1?semAlvo.length+" contas do banco ainda não estão ligadas":"Uma conta do banco ainda não está ligada"} a uma conta do app. Veja em Conexões.</p>`;
