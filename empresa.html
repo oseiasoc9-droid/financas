@@ -656,6 +656,8 @@ html{overflow-x:clip}
 }
 /* Cartões: um mês por linha, fatura abre logo abaixo */.ctgrid{grid-template-columns:1fr!important;gap:10px!important}.ctile{flex-direction:row!important;align-items:center!important;justify-content:space-between;gap:12px!important;width:100%}.ctile .cl,.ctile .cr{display:flex;flex-direction:column;gap:3px;min-width:0}.ctile .cr{align-items:flex-end;text-align:right;flex-shrink:0}.ctile .cr b{margin:0 0 2px!important}.ctile small:last-child{margin-top:0}.ctile.sel{border-radius:var(--r) var(--r) 0 0!important}#ctgrid>#ctdet{margin:-10px 0 0;border-radius:0 0 var(--r) var(--r);border-top:1px solid var(--line)}.ctile{scroll-margin-top:12px}
 /* etiqueta piscando: vence hoje e atrasado */@keyframes piscaTag{0%{box-shadow:0 0 0 0 rgba(229,72,77,.75)}70%{box-shadow:0 0 0 9px rgba(229,72,77,0)}100%{box-shadow:0 0 0 0 rgba(229,72,77,0)}}.badge.pisca{animation:piscaTag 1.6s ease-out infinite}@media(prefers-reduced-motion:reduce){.badge.pisca{animation:none}}
+/* TOPO: no celular, faixa azul no topo (saudação e mês; no Pessoal também o aviso de vencimento) */
+@media(max-width:700px){header{background:#0a6fc2!important;border-radius:0 0 22px 22px;margin-bottom:12px;border-bottom:0!important}header .bar{color:#fff;--ink:#fff;--mute:#fff}header .bar *{color:#fff}header .bar button,header .bar a{color:#fff!important}header .month{background:rgba(255,255,255,.16)!important}header .month .ico,header .ola a,header .tbtn{background:rgba(255,255,255,.14)!important;border-color:transparent!important}header>.ialert{margin:4px 16px 16px}header.noal>.ialert{display:none!important}}
 </style>
 <!-- VISUAL:FIM -->
 <!-- CONTAB:INICIO (relatório da contabilidade, só na Empresa: folha branca na tela e na impressão) -->
