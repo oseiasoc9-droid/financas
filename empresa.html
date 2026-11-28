@@ -657,12 +657,39 @@ html{overflow-x:clip}
 /* Cartões: um mês por linha, fatura abre logo abaixo */.ctgrid{grid-template-columns:1fr!important;gap:10px!important}.ctile{flex-direction:row!important;align-items:center!important;justify-content:space-between;gap:12px!important;width:100%}.ctile .cl,.ctile .cr{display:flex;flex-direction:column;gap:3px;min-width:0}.ctile .cr{align-items:flex-end;text-align:right;flex-shrink:0}.ctile .cr b{margin:0 0 2px!important}.ctile small:last-child{margin-top:0}.ctile.sel{border-radius:var(--r) var(--r) 0 0!important}#ctgrid>#ctdet{margin:-10px 0 0;border-radius:0 0 var(--r) var(--r);border-top:1px solid var(--line)}.ctile{scroll-margin-top:12px}
 </style>
 <!-- VISUAL:FIM -->
+<!-- CONTAB:INICIO (relatório da contabilidade, só na Empresa: folha branca na tela e na impressão) -->
+<style>
+.rel{background:#fff;color:#1a2b3c;border-radius:14px;padding:32px 36px;margin-top:14px;font-size:14px;max-width:900px}
+.rel h3{font-size:13px;margin:26px 0 8px;text-transform:uppercase;letter-spacing:.06em;color:#0a2540;border-bottom:1px solid #d5dde6;padding-bottom:5px;font-weight:700}
+.rel h3 small{font-weight:400;text-transform:none;letter-spacing:0;color:#5b6b7c;font-size:12.5px}
+.rel .rhd{display:flex;justify-content:space-between;gap:12px;align-items:flex-start}.rel .rt{font-size:21px;margin:0;font-weight:600;color:#1a2b3c}.rel .rs{color:#5b6b7c;font-size:13px;margin-top:3px}.rel .rr{text-align:right;flex-shrink:0}
+.rel .rk{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}.rel .rk div{border:1px solid #d5dde6;border-radius:8px;padding:9px 11px}.rel .rk span{font-size:11.5px;color:#5b6b7c}.rel .rk b{display:block;font-size:18px;font-weight:300;margin-top:2px;white-space:nowrap;color:#1a2b3c}
+.rel .tscroll{overflow-x:auto}.rel table.rtab{width:100%;border-collapse:collapse;font-size:13px;color:#1a2b3c;background:none}
+.rel .rtab th,.rel .rtab td{padding:5px 6px;border:0;border-bottom:1px solid #eef1f4;text-align:left;background:none;color:#1a2b3c}.rel .rtab th{color:#5b6b7c;font-weight:600;font-size:12px}
+.rel .rtab .n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.rel .rtab tr.t td{font-weight:700;border-top:1px solid #9fb0c2;border-bottom:none}
+.rel .rtab small{color:#5b6b7c}.rel .rm{color:#5b6b7c}.rel .rn{font-size:12.5px;color:#5b6b7c;margin:7px 0 0}.rel .rn b{color:#1a2b3c}
+.rel .r2{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+.rel .rtab.ck td:first-child{width:22px}.rel i.cb{display:inline-block;width:12px;height:12px;border:1.5px solid #5b6b7c;border-radius:3px;vertical-align:middle}
+.rel .rb{display:inline-block;padding:1px 9px;border-radius:20px;font-size:11px;font-weight:600;color:#fff;margin-left:6px;white-space:nowrap;vertical-align:1px;line-height:1.6}.rel .rb.ok{background:#1a9b5a}.rel .rb.pend{background:#e07b16}.rel .rb.over{background:#d33a4a}.rel .rb.info{background:#0a6fc2}
+.rel .empty{color:#5b6b7c}
+@media (max-width:700px){.rel{padding:20px 14px;border-radius:10px;font-size:13px}.rel .rk{grid-template-columns:1fr 1fr}.rel .rk b{font-size:16px}.rel .r2{grid-template-columns:1fr}.rel .rhd{flex-direction:column}.rel .rr{text-align:left}}
+@media print{
+ @page{size:A4;margin:12mm}
+ html,body{background:#fff!important;color:#1a2b3c!important}
+ body>*:not(main){display:none!important}main>*:not(#contab),#contab .noprint{display:none!important}
+ main.wrap{padding:0!important;margin:0!important;max-width:none!important}
+ .rel{padding:0;margin:0;border-radius:0;max-width:none;font-size:12px}.rel .rtab{font-size:11.5px}.rel .rk b{font-size:16px}
+ .rel h3{break-after:avoid}.rel tr,.rel .keep{break-inside:avoid}.rel .pb{break-before:page}
+ .rel .rb,.rel .rk div{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+</style>
+<!-- CONTAB:FIM -->
 
 </head>
 <body>
 <header><div class="wrap bar">
   <div class="brand"><span class="ola"><b id="ola">Olá</b><a href="./">Empresa ⇄ Pessoal</a></span><span>Minhas Finanças</span><small>Empresa</small><button type="button" class="tbtn" id="tema" aria-label="Mudar tema">☀️</button></div>
-  <nav><a href="#painel">Painel</a><a href="#panorama">Panorama</a><a href="#lancamentos">Lançamentos</a><a href="#produtos">Produtos</a><a href="#contas">Contas e cartões</a><a href="#impostos">Impostos</a><a href="#config">Configurar</a><a href="./" class="out">Pessoal ↗</a></nav>
+  <nav><a href="#painel">Painel</a><a href="#panorama">Panorama</a><a href="#lancamentos">Lançamentos</a><a href="#produtos">Produtos</a><a href="#contas">Contas e cartões</a><a href="#impostos">Impostos</a><a href="#contab">Contabilidade</a><a href="#config">Configurar</a><a href="./" class="out">Pessoal ↗</a></nav>
   <div class="month"><button class="btn ico" id="prev" aria-label="Mês anterior">‹</button><span id="mlabel"></span><button class="btn ico" id="next" aria-label="Próximo mês">›</button></div>
   <button class="btn pri" id="add">+ Lançar</button>
 </div></header>
@@ -730,6 +757,13 @@ html{overflow-x:clip}
   <div id="imp"></div>
 </section>
 
+<section id="contab" hidden>
+  <div class="phead noprint"><h1>Contabilidade</h1><button class="btn pri" id="rprint">Imprimir / salvar PDF</button></div>
+  <p class="sub noprint">Relatório do mês escolhido no topo, pronto para mandar para a contadora. As retiradas do sócio são separadas sozinhas em pró-labore e distribuição de lucros (o valor do pró-labore fica em Configurar).</p>
+  <div class="filt noprint" id="rcsel"></div>
+  <div class="rel" id="rel"></div>
+</section>
+
 <section id="config" hidden>
   <h1>Configurar</h1><p class="sub">Empresas, produtos, plataformas, contas de anúncio, contas, cartões e despesas fixas. Tudo salva sozinho.</p>
   <div id="cfgv"></div>
@@ -789,9 +823,11 @@ const CATS=[
  ["Taxas de saque e antecipação","venda"],
  ["Tráfego: outros canais","trafego"],
  ["Ferramentas e softwares","estrutura"],["Domínios e hospedagem","estrutura"],["Contabilidade","estrutura"],["Endereço e custos do CNPJ","estrutura"],["Design e produção","estrutura"],["Cursos e mentorias","estrutura"],["Espaço físico","estrutura"],["Equipamentos","estrutura"],["Tarifas bancárias","estrutura"],["Multas e juros","estrutura"],["Outros","estrutura"],
- ["Pró-labore","socios"],["INSS do pró-labore","socios"],["Distribuição de lucros","distrib"],
+ ["Retirada do sócio","socios"],["Pró-labore","socios"],["INSS do pró-labore","socios"],["Distribuição de lucros","distrib"],
  ["DAS (pagamento)","das"]];
 const CATG=Object.fromEntries(CATS);
+/* retiradas do sócio: tudo o que sai para ele no mês. Até o pró-labore líquido conta como pró-labore; o que passar disso é distribuição de lucros (separado sozinho em socioMes) */
+const RET_CATS=new Set(["Retirada do sócio","Pró-labore","Distribuição de lucros"]);
 const GNAME={venda:"custos da venda",trafego:"tráfego",estrutura:"estrutura fixa",socios:"sócios (pró-labore e INSS)",distrib:"distribuição de lucros",das:"impostos pagos (já previstos no resultado, não soma de novo)"};
 const IOF_INT=3.5;
 /* tabelas do Simples Nacional (LC 123/2006): limite da faixa, alíquota nominal, parcela a deduzir */
@@ -801,7 +837,7 @@ const SIMPLES={II:[[180000,.045,0],[360000,.078,5940],[720000,.10,13860],[180000
 
 /* ---------- configuração inicial ---------- */
 const DEF_CFG={
- cnpjs:[{id:"ft",nome:"InfoPro Digital",regime:"simples",anexo:"III",aliq:"",rbtIni:0,mei:0},{id:"tm",nome:"Tainá (MEI)",regime:"mei",anexo:"",aliq:"",rbtIni:0,mei:86}],
+ cnpjs:[{id:"ft",nome:"InfoPro Digital",regime:"simples",anexo:"III",aliq:"",rbtIni:0,mei:0,prol:1621,inssPct:11,doc:""},{id:"tm",nome:"Tainá (MEI)",regime:"mei",anexo:"",aliq:"",rbtIni:0,mei:86,prol:0,inssPct:11,doc:""}],
  plats:[{nome:"Greenn",pct:4.99,fixo:1,conta:"Greenn"},{nome:"Hotmart",pct:9.9,fixo:2.49,conta:"Hotmart"},{nome:"Kiwify",pct:8.99,fixo:2.49,conta:"Kiwify"}],
  prods:[
   {id:"p1",nome:"Manual de Fórmulas FarmaTécnica",cnpj:"ft",papel:"principal",status:"ativo",plat:"Greenn",preco:""},
@@ -903,14 +939,19 @@ function dasPago(k,c){return r2(inMonth(addM(k,1)).filter(t=>t.k==="desp"&&t.cat
 function dasMonth(k,c){if(c.regime==="mei")return +c.mei||0;const p=dasPago(k,c);if(p>0)return p;return r2(baseMonth(k,c.id)*aliqEf(k,c))}
 
 /* ---------- resultado do mês ---------- */
+const prolC=c=>c&&c.regime!=="mei"?(+c.prol||0):0;
+const prolLiq=c=>r2(prolC(c)*(1-(+c.inssPct||0)/100));
+function socioMes(k,cid){const c=cnpjOf(cid),L=inMonth(k).filter(t=>t.k==="desp"&&RET_CATS.has(t.cat)&&txCnpj(t)===cid).sort((a,b)=>a.data.localeCompare(b.data));
+ const ret=r2(L.reduce((a,t)=>a+despTot(t),0)),bruto=prolC(c),liq=prolLiq(c),prol=r2(Math.min(ret,liq));
+ return {L,ret,bruto,inss:r2(bruto-liq),liq,prol,distr:r2(ret-prol),falta:r2(Math.max(0,liq-ret)),prev:L.some(t=>t.pago===false)}}
 function calc(k){const T=inMonth(k).filter(pass);const R={fat:0,qtd:0,reemb:0,taxa:0,saque:0,das:0,midia:0,aimp:0,aiof:0,traf2:0,estr:{},estrT:0,diof:0,prol:0,inss:0,distr:0,outras:0,dasPago:0};
  for(const t of T){if(t.k==="venda"){R.fat+=+t.bruto||0;R.qtd+=+t.qtd||0;R.reemb+=+t.reemb||0;R.taxa+=+t.taxa||0}
   else if(t.k==="ads"){const s=adsSplit(t);R.midia+=s.midia;R.aimp+=s.imp;R.aiof+=s.iof}
   else if(t.k==="transf"){R.saque+=+t.taxa||0}
   else if(t.k==="rec"){R.outras+=+t.valor||0}
-  else if(t.k==="desp"){const g=CATG[t.cat]||"estrutura",v=despTot(t);R.diof+=despIof(t);
+  else if(t.k==="desp"){if(RET_CATS.has(t.cat)&&prolC(cnpjOf(txCnpj(t)))>0)continue;const g=CATG[t.cat]||"estrutura",v=despTot(t);R.diof+=despIof(t);
    if(g==="venda")R.saque+=v;else if(g==="trafego")R.traf2+=v;else if(g==="socios"){if(t.cat==="INSS do pró-labore")R.inss+=v;else R.prol+=v}else if(g==="distrib")R.distr+=v;else if(g==="das")R.dasPago+=v;else{R.estr[t.cat]=(R.estr[t.cat]||0)+v;R.estrT+=v}}}
- for(const c of cfg.cnpjs){if(fc&&c.id!==fc)continue;if(c.regime==="mei"&&!(firstK&&k>=firstK))continue;R.das+=dasMonth(k,c)}
+ for(const c of cfg.cnpjs){if(fc&&c.id!==fc)continue;if(prolC(c)>0){const s=socioMes(k,c.id);R.prol+=s.prol;R.distr+=s.distr}if(c.regime==="mei"&&!(firstK&&k>=firstK))continue;R.das+=dasMonth(k,c)}
  R.recLiq=R.fat-R.reemb-R.taxa-R.saque-R.das;R.adsTot=R.midia+R.aimp+R.aiof;R.trafT=R.adsTot+R.traf2;R.margem=R.recLiq-R.trafT;R.lucroOp=R.margem-R.estrT;R.res=R.lucroOp+R.outras-R.prol-R.inss;
  R.hidden=R.aimp+R.aiof+R.diof+R.taxa+R.saque+R.das+R.inss;
  R.be=breakeven(R);return R}
@@ -918,13 +959,18 @@ function breakeven(R){const fator=R.midia>0?R.adsTot/R.midia:1.1383;const tx=R.f
 
 /* ---------- saldos ---------- */
 /* sem data = saldo de hoje: lançamentos futuros (previsões) só entram quando a data chegar */
-function saldos(ate=todayS){const S={};for(const c of cfg.contas)S[c.nome]=+c.ini||0;const add=(n,v)=>{if(n in S)S[n]+=v};
- for(const t of all()){if(ate&&t.data>ate)continue;if(t.k==="venda"){const p=platOf(t.plat);if(p)add(p.conta,vendaLiq(t))}
-  else if((t.k==="ads"||t.k==="desp")&&pagConta(t)&&t.pago!==false)add(pagConta(t),-txVal(t));
-  else if(t.k==="pagfat")add(pagConta(t),-(+t.valor||0));
-  else if(t.k==="transf"){add(t.de,-((+t.valor||0)+(+t.taxa||0)));add(t.para,+t.valor||0)}
-  else if(t.k==="rec"||t.k==="ajuste")add(t.conta,+t.valor||0)}
+/* quanto cada lançamento mexe em cada conta: [[conta, valor], ...] */
+function txMovs(t){if(t.k==="venda"){const p=platOf(t.plat);return p?[[p.conta,vendaLiq(t)]]:[]}
+ if((t.k==="ads"||t.k==="desp")&&pagConta(t)&&t.pago!==false)return [[pagConta(t),-txVal(t)]];
+ if(t.k==="pagfat")return [[pagConta(t),-(+t.valor||0)]];
+ if(t.k==="transf")return [[t.de,-((+t.valor||0)+(+t.taxa||0))],[t.para,+t.valor||0]];
+ if(t.k==="rec"||t.k==="ajuste")return [[t.conta,+t.valor||0]];return []}
+function saldos(ate=todayS){const S={};for(const c of cfg.contas)S[c.nome]=+c.ini||0;
+ for(const t of all()){if(ate&&t.data>ate)continue;for(const [n,v] of txMovs(t))if(n in S)S[n]+=v}
  for(const n in S)S[n]=r2(S[n]);return S}
+/* entradas e saídas de cada conta entre duas datas (de exclusivo, ate inclusivo) */
+function movsEntre(de,ate){const S={};for(const c of cfg.contas)S[c.nome]={ent:0,sai:0};
+ for(const t of all()){if(t.data<=de||t.data>ate)continue;for(const [n,v] of txMovs(t))if(S[n]){if(v>=0)S[n].ent+=v;else S[n].sai-=v}}return S}
 function faturas(){const F={};for(const t of all()){const c=pagCard(t);if(!c||(t.k!=="ads"&&t.k!=="desp"))continue;if(fc&&txCnpj(t)!==fc)continue;const due=txDue(c,t),key=fatKey(c,due);const f=F[key]=F[key]||{card:c,due,close:closeOf(c,due),total:0,itens:[],pago:0};if(due>f.due){f.due=due;f.close=closeOf(c,due)}f.total+=txVal(t);f.itens.push(t)}
  /* a mesma fatura pode vir com o vencimento do banco (dia útil) e com o calculado: as duas viram uma só, pelo mês */
  for(const t of all())if(t.k==="pagfat"){const f=F[fatKey(t.card,t.due)];if(f){f.pago+=+t.valor||0;if(t.quita)f.quita=true}}
@@ -944,7 +990,7 @@ function vtag(d){const n=dDiff(d);return n<0?`<span class="badge over">atrasado 
 /* ---------- render ---------- */
 function render(){Banco.atualizar();$("mlabel").textContent=cap(kName(curK()));renderCnpjF();const h=(location.hash||"#painel").slice(1);
  for(const s of document.querySelectorAll("main section"))s.hidden=s.id!==h;for(const a of document.querySelectorAll("nav a"))a.toggleAttribute("aria-current",a.getAttribute("href")==="#"+h),a.getAttribute("href")==="#"+h&&a.setAttribute("aria-current","page");
- ({painel:renderPainel,panorama:renderPanorama,lancamentos:renderList,produtos:renderProds,contas:renderContas,impostos:renderImp,config:renderCfg}[h]||renderPainel)()}
+ ({painel:renderPainel,panorama:renderPanorama,lancamentos:renderList,produtos:renderProds,contas:renderContas,impostos:renderImp,contab:renderContab,config:renderCfg}[h]||renderPainel)()}
 function renderCnpjF(){$("cnpjf").innerHTML=`<div class="seg" role="group" aria-label="Empresa">${[["","Todas"]].concat(cfg.cnpjs.map(c=>[c.id,c.nome])).map(([v,l])=>`<button data-c="${esc(v)}" aria-pressed="${fc===v}">${esc(l)}</button>`).join("")}</div>`}
 $("cnpjf").addEventListener("click",e=>{const b=e.target.closest("[data-c]");if(!b)return;fc=b.dataset.c;render()});
 
@@ -955,7 +1001,7 @@ function renderPainel(){const k=curK(),R=calc(k),nome=fc?cnpjOf(fc).nome:"Empres
  const f=v=>R.fat>0?`<td class="n hint" style="margin:0">${pc(v/R.fat)}</td>`:`<td></td>`;
  const L=(l,v,cls="sub",neg=true)=>`<tr class="${cls}"><td>${l}</td><td class="n">${v?(neg&&v>0?"− ":"")+M(v):"–"}</td>${f(v)}</tr>`;
  const T=(l,v,cls="tot")=>`<tr class="${cls}"><td>${l}</td><td class="n ${v>=0?"":"out"}">${M(v)}</td>${f(v)}</tr>`;
- $("dre").innerHTML=`<tr class="tot"><td>Faturamento bruto</td><td class="n in">${M(R.fat)}</td>${f(R.fat)}</tr>`+L("Reembolsos e chargebacks",R.reemb)+L("Taxas das plataformas",R.taxa)+L("Taxas de saque e antecipação",R.saque)+L("DAS sobre o faturamento",R.das)+T("Receita líquida",R.recLiq)+L("Anúncios: mídia",R.midia)+L("Anúncios: impostos embutidos",R.aimp)+L("Anúncios: IOF",R.aiof)+(R.traf2?L("Outros canais de tráfego",R.traf2):"")+T("Margem de contribuição",R.margem)+Object.entries(R.estr).sort((a,b)=>b[1]-a[1]).map(([c,v])=>L(esc(c),v)).join("")+T("Lucro operacional",R.lucroOp)+(R.outras?`<tr class="sub"><td>Outras entradas (rendimentos etc.)</td><td class="n in">+ ${M(R.outras)}</td>${f(R.outras)}</tr>`:"")+L("Pró-labore",R.prol)+L("INSS do pró-labore",R.inss)+T("Sobra na empresa",R.res,"tot res")+(R.distr?`<tr class="sub"><td>Distribuição de lucros já feita</td><td class="n">${M(R.distr)}</td><td></td></tr>`:"");
+ $("dre").innerHTML=`<tr class="tot"><td>Faturamento bruto</td><td class="n in">${M(R.fat)}</td>${f(R.fat)}</tr>`+L("Reembolsos e chargebacks",R.reemb)+L("Taxas das plataformas",R.taxa)+L("Taxas de saque e antecipação",R.saque)+L("DAS sobre o faturamento",R.das)+T("Receita líquida",R.recLiq)+L("Anúncios: mídia",R.midia)+L("Anúncios: impostos embutidos",R.aimp)+L("Anúncios: IOF",R.aiof)+(R.traf2?L("Outros canais de tráfego",R.traf2):"")+T("Margem de contribuição",R.margem)+Object.entries(R.estr).sort((a,b)=>b[1]-a[1]).map(([c,v])=>L(esc(c),v)).join("")+T("Lucro operacional",R.lucroOp)+(R.outras?`<tr class="sub"><td>Outras entradas (rendimentos etc.)</td><td class="n in">+ ${M(R.outras)}</td>${f(R.outras)}</tr>`:"")+L("Pró-labore",R.prol)+L("INSS do pró-labore",R.inss)+T("Lucro do mês",R.res,"tot res")+(R.distr?L("Distribuição de lucros",R.distr)+T("Ficou na empresa",R.res-R.distr):"");
  const hid=[["Impostos da Meta embutidos na cobrança","PIS/Cofins e ISS das contas em real",R.aimp],["IOF","anúncios em dólar e compras internacionais",R.aiof+R.diof],["Taxas das plataformas","% + valor fixo por venda",R.taxa],["Taxas de saque e antecipação","",R.saque],["DAS","valor pago; previsto pelo faturamento enquanto não pago (MEI: valor fixo)",R.das],["INSS do pró-labore","",R.inss]].filter(x=>x[2]>0.004);
  $("hidh").textContent=R.fat?`${M(R.hidden)} no mês, ${pc(R.hidden/R.fat)} do faturamento.`:"Aparecem aqui conforme você lança vendas e gastos.";
  $("hid").innerHTML=hid.length?hid.map(([l,s,v])=>`<div class="kv"><span>${l}${s?`<small>${s}</small>`:""}</span><b>${M(v)}${R.fat?`<span class="badge mute">${pc(v/R.fat)}</span>`:""}</b></div>`).join(""):`<p class="empty">Nada ainda neste mês.</p>`;
@@ -1170,6 +1216,64 @@ function renderImp(){const out=[];for(const c of cfg.cnpjs){if(fc&&c.id!==fc)con
  out.push(`<div class="panel"><h2>Como os impostos do tráfego são calculados</h2><div class="kv"><span>Contas de anúncio em real<small>A Meta cobra PIS/Cofins (9,25%) e ISS (2,9%) junto com a mídia desde janeiro de 2026. De cada cobrança, 12,15% são esses impostos.</small></span><b>12,15%</b></div><div class="kv"><span>Contas de anúncio em dólar<small>O cartão cobra IOF sobre o valor convertido, numa linha separada da fatura.</small></span><b>+3,5%</b></div><div class="kv"><span>Ferramentas pagas em dólar<small>Marque “compra internacional” na despesa para o IOF entrar na conta.</small></span><b>+3,5%</b></div><p class="hint" style="margin:10px 0 0">No Simples Nacional esses impostos não geram crédito: são custo do anúncio. Os percentuais podem ser trocados em Configurar se mudarem.</p></div>`);
  $("imp").innerHTML=out.join("")}
 
+/* ---------- contabilidade: relatório mensal para a contadora (imprimir ou salvar PDF) ---------- */
+let rcId="";
+function renderContab(){const k=curK(),cs=cfg.cnpjs.filter(c=>c.regime!=="mei");
+ if(!cs.length){$("rel").innerHTML=`<p class="empty">Cadastre uma empresa do Simples Nacional em Configurar.</p>`;$("rcsel").innerHTML="";return}
+ if(fc&&cs.some(c=>c.id===fc))rcId=fc;if(!cs.some(c=>c.id===rcId))rcId=cs[0].id;const c=cnpjOf(rcId);
+ $("rcsel").innerHTML=cs.length>1?`<div class="seg" role="group" aria-label="Empresa do relatório">${cs.map(x=>`<button data-rc="${esc(x.id)}" aria-pressed="${x.id===rcId}">${esc(x.nome)}</button>`).join("")}</div>`:"";
+ const f0=fc;fc=c.id;try{$("rel").innerHTML=relHTML(k,c)}finally{fc=f0}}
+function relHTML(k,c){const N=v=>M(v).replace(/^R\$\s?/,"").replace(/^-R\$\s?/,"−"),mes=kName(k),mesC=cap(mes),mN=kName(k,{month:"long"}),T=inMonth(k).filter(pass);
+ const ateK=k===nowK?todayS:fimMes(k),fimLbl=dShort(ateK),iniLbl=dShort(dayIn(k,1)),aberto=k>=nowK;
+ const B=(cls,t)=>`<span class="rb ${cls}">${t}</span>`;
+ const tab=(head,rows,foot,cls="")=>`<div class="tscroll"><table class="rtab ${cls}"><tr>${head.map(h=>`<th${/^n:/.test(h)?' class="n"':""}>${h.replace(/^n:/,"")}</th>`).join("")}</tr>${rows.join("")}${foot||""}</table></div>`;
+ const tr=(cells,cls="")=>`<tr class="${cls}">${cells.map(x=>Array.isArray(x)?`<td class="n">${x[0]}</td>`:`<td>${x}</td>`).join("")}</tr>`;
+ /* vendas */
+ const V=T.filter(t=>t.k==="venda"),P={},PR={};let fat=0,qtd=0,ree=0,tx=0;
+ for(const t of V){const p=t.plat||"Outra",o=P[p]=P[p]||{q:0,b:0,r:0,t:0};o.q+=+t.qtd||0;o.b+=+t.bruto||0;o.r+=+t.reemb||0;o.t+=+t.taxa||0;const pn=(prodOf(t.prod)||{}).nome||"Outro";PR[pn]=(PR[pn]||0)+(+t.bruto||0);fat+=+t.bruto||0;qtd+=+t.qtd||0;ree+=+t.reemb||0;tx+=+t.taxa||0}
+ /* despesas (tudo menos as retiradas do sócio) */
+ const D=T.filter(t=>t.k==="ads"||(t.k==="desp"&&!RET_CATS.has(t.cat))).sort((a,b)=>a.data.localeCompare(b.data)||txDesc(a).localeCompare(txDesc(b)));
+ const catOf=t=>t.k==="ads"?`Anúncios Meta · ${(adOf(t.conta)||{}).nome||"conta"}`:t.cat||"Outros",CT={};let desT=0;
+ for(const t of D){const v=txVal(t),o=CT[catOf(t)]=CT[catOf(t)]||{n:0,v:0};o.n++;o.v+=v;desT+=v}
+ const das=dasMonth(k,c),dasP=dasPago(k,c),dasDue=dayIn(addM(k,1),20),S=socioMes(k,c.id);
+ /* resumo */
+ let h=`<div class="rhd"><div><h2 class="rt">Relatório mensal para a contabilidade</h2><div class="rs">${esc(c.nome)}${c.doc?` · CNPJ ${esc(c.doc)}`:""} · Simples Nacional, Anexo ${esc(c.anexo||"III")}</div><div class="rs">Competência: <b>${mes}</b> · gerado em ${dShort(todayS)}/${todayS.slice(0,4)}</div></div><div class="rr">${aberto?B("pend","mês em andamento"):B("ok","mês fechado")}</div></div>`;
+ h+=`<h3>1. Resumo do mês</h3><div class="rk"><div><span>Faturamento bruto</span><b>${M(fat)}</b></div><div><span>DAS da competência</span><b>${M(das)}</b></div><div><span>Despesas da empresa</span><b>${M(desT)}</b></div><div><span>Retiradas do sócio</span><b>${M(S.ret)}</b></div></div>`;
+ /* faturamento */
+ const pl=Object.entries(P).sort((a,b)=>b[1].b-a[1].b);
+ h+=`<h3>2. Faturamento por plataforma <small>(conferir com as notas emitidas)</small></h3>`+(pl.length?tab(["Plataforma","n:Vendas","n:Bruto","n:Reembolsos","n:Taxas","n:Líquido","n:Notas emitidas"],pl.map(([p,o])=>tr([esc(p),[o.q],[N(o.b)],[N(o.r)],[N(o.t)],[N(o.b-o.r-o.t)],["______"]])),tr(["Total",[qtd],[N(fat)],[N(ree)],[N(tx)],[N(fat-ree-tx)],[""]],"t"))+`<p class="rn">Por produto: ${Object.entries(PR).sort((a,b)=>b[1]-a[1]).map(([n,v])=>`${esc(n)} ${M(v)}`).join(" · ")}</p>`:`<p class="rn">Nenhuma venda lançada neste mês.</p>`);
+ /* DAS */
+ const dasAnt=T.filter(t=>t.k==="desp"&&t.cat==="DAS (pagamento)"&&txCnpj(t)===c.id),fixa=c.aliq!==""&&c.aliq!=null;
+ h+=`<h3>3. Impostos (DAS)</h3>`+tab(["Item","n:Valor"],[tr(["Receita bruta dos 12 meses anteriores (RBT12)",[M(rbt12(k,c))]]),
+  tr([fixa?"Alíquota fixa definida em Configurar":`Alíquota efetiva (Anexo ${esc(c.anexo||"III")}${c.anexo==="II"?", sem IPI e ICMS":""})`,[dasP>0&&fat>0?pc(dasP/(fat-ree),2)+" (pelo valor pago)":pc(aliqEf(k,c),2)]]),
+  tr([`DAS de ${mN} · vence ${dShort(dasDue)}`,[`${M(das)} ${dasP>0?B("ok","pago"):dDiff(dasDue)<0?B("over","atrasado"):aberto?B("info","estimado"):B("pend","a pagar")}`]]),
+  ...dasAnt.map(t=>tr([`${esc(t.desc||"DAS")} · pago em ${dShort(t.data)}${t.pago===false?" (pendente)":""}`,[`${M(despTot(t))} ${t.pago===false?B("pend","pendente"):B("ok","pago")}`]]))]);
+ /* sócio */
+ const y=k.slice(0,4);let dA=0,lA=0;for(let kk=`${y}-01`;kk<=k;kk=addM(kk,1)){if(firstK&&kk<firstK)continue;dA+=socioMes(kk,c.id).distr;lA+=calc(kk).res}
+ h+=`<h3>4. Sócio: pró-labore e distribuição de lucros</h3><div class="r2">`+tab(["Retiradas do mês","n:Valor"],[...S.L.map(t=>tr([`${dShort(t.data)} · ${esc(t.desc||t.cat)}${t.pago===false?B("pend","previsto"):""}`,[N(despTot(t))]])),...(S.L.length?[]:[tr([`<span class="rm">Nenhuma retirada lançada</span>`,[""]])])],tr(["Total retirado",[N(S.ret)]],"t"))
+  +tab(["Como a contadora lança","n:Valor"],[tr(["Pró-labore bruto",[N(S.bruto)]]),tr([`(−) INSS retido ${String(+c.inssPct||0).replace(".",",")}% · guia dia 20`,[N(S.inss)]]),tr(["Pró-labore líquido pago",[N(S.prol)]])],tr(["Distribuição de lucros (o resto)",[N(S.distr)]],"t"))+`</div>`;
+ const av=[];if(S.falta>0.009)av.push(`Neste mês as retiradas ficaram ${M(S.falta)} abaixo do pró-labore líquido. A contadora declara o pró-labore cheio do mesmo jeito.`);
+ if(S.prev)av.push("Há retirada marcada como prevista: confira o valor real antes de enviar.");
+ h+=`<p class="rn">Distribuição de lucros em ${y} até ${mN}: <b>${M(dA)}</b> · Lucro apurado no mesmo período: <b>${M(lA)}</b> ${dA<=lA+0.01?B("ok","dentro do lucro"):B("over","acima do lucro")}${dA>lA+0.01?" Distribuir mais que o lucro pode virar imposto: converse com a contadora.":""}</p>${av.map(a=>`<p class="rn">${a}</p>`).join("")}`;
+ /* despesas */
+ const ce=Object.entries(CT).sort((a,b)=>b[1].v-a[1].v);
+ h+=`<div class="pb"></div><h3>5. Despesas por categoria</h3>`+(ce.length?tab(["Categoria","n:Itens","n:Valor"],ce.map(([n,o])=>tr([esc(n),[o.n],[N(o.v)]])),tr(["Total",[D.length],[N(desT)]],"t")):`<p class="rn">Nenhuma despesa lançada neste mês.</p>`)+`<p class="rn">Anúncios com o custo real cobrado (mídia, impostos embutidos e IOF). Compras no cartão estão na data da compra.</p>`;
+ h+=`<h3>6. Lista das despesas <small>(marque o comprovante enviado)</small></h3>`+(D.length?tab(["","Data","Descrição","Categoria","Pago com","n:Valor"],D.map(t=>tr([`<i class="cb"></i>`,dShort(t.data),esc(txDesc(t))+(t.k==="desp"&&t.intl?" <small>(internacional + IOF)</small>":"")+(t.pago===false?B("pend","pendente"):""),esc(t.k==="ads"?"Anúncios":t.cat||""),esc(pagCard(t)?"Cartão "+pagCard(t):pagConta(t)||"–"),[N(txVal(t))]])),"","ck"):`<p class="rn">Nada no mês.</p>`);
+ /* contas */
+ const CS=cfg.contas.filter(x=>x.cnpj===c.id),Si=saldos(dayIn(addM(k,-1),31)),Sf=saldos(ateK),Mv=movsEntre(dayIn(addM(k,-1),31),ateK);
+ h+=`<h3>7. Contas: saldo no início e no fim do mês</h3>`+tab(["Conta",`n:Início (${iniLbl})`,"n:Entrou","n:Saiu",`n:Fim (${fimLbl})`],CS.map(x=>tr([esc(x.nome)+(x.tipo==="plataforma"?" <small>(saldo na plataforma)</small>":""),[N(Si[x.nome]||0)],[N(Mv[x.nome].ent)],[N(Mv[x.nome].sai)],[N(Sf[x.nome]||0)]])),tr(["Total",[N(CS.reduce((a,x)=>a+(Si[x.nome]||0),0))],[N(CS.reduce((a,x)=>a+Mv[x.nome].ent,0))],[N(CS.reduce((a,x)=>a+Mv[x.nome].sai,0))],[N(CS.reduce((a,x)=>a+(Sf[x.nome]||0),0))]],"t"))+(aberto?`<p class="rn">Mês em andamento: o fim mostra o saldo de hoje.</p>`:"");
+ /* faturas */
+ const pg={};for(const t of all())if(t.k==="pagfat"){const q=fatKey(t.card,t.due);(pg[q]=pg[q]||[]).push(t)}
+ const F=faturas().filter(f=>f.due.slice(0,7)===k);
+ h+=`<h3>8. Faturas dos cartões da empresa <small>(que vencem em ${mN})</small></h3>`+(F.length?tab(["Cartão","Vencimento","n:Itens","n:Valor","Situação"],F.map(f=>{const ps=(pg[fatKey(f.card,f.due)]||[]).sort((a,b)=>b.data.localeCompare(a.data));return tr([esc(f.card),dShort(f.due),[f.itens.length],[N(f.total)],f.quit?B("ok",ps[0]?`paga em ${dShort(ps[0].data)}`:"paga"):dDiff(f.due)<0?B("over","atrasada"):B("pend","a pagar")])}),tr(["Total","",[F.reduce((a,f)=>a+f.itens.length,0)],[N(F.reduce((a,f)=>a+f.total,0))],""],"t")):`<p class="rn">Nenhuma fatura vence neste mês.</p>`);
+ /* anexos */
+ const bancos=CS.filter(x=>x.tipo!=="plataforma").map(x=>x.nome),cards=[...new Set(F.map(f=>f.card).concat(D.map(pagCard).filter(Boolean)))],plats=pl.map(p=>p[0]);
+ const docs=[...bancos.map(b=>`Extrato da conta ${esc(b)} em PDF (${iniLbl} a ${dShort(fimMes(k))})`),...(cards.length?[`Faturas em PDF: ${cards.map(esc).join(", ")}`]:[]),...(plats.length?[`Relatório de vendas do mês: ${plats.map(esc).join(", ")}`]:[]),...(D.some(t=>t.k==="ads")?["Notas fiscais da Meta (anúncios) do mês"]:[]),"Notas fiscais e recibos das ferramentas e serviços","Relação das notas fiscais emitidas no mês",...(S.ret?["Comprovantes das retiradas do sócio (Pix)"]:[]),...(dasAnt.length?["Comprovante de pagamento do DAS"]:[])];
+ h+=`<div class="keep"><h3>9. Documentos para anexar</h3>`+tab(["","Documento"],docs.map(d=>tr([`<i class="cb"></i>`,d])),"","ck")+`</div>`;
+ return h}
+$("rcsel").addEventListener("click",e=>{const b=e.target.closest("[data-rc]");if(!b)return;rcId=b.dataset.rc;renderContab()});
+$("rprint").onclick=()=>{const t=document.title;document.title=`Contabilidade ${(cnpjOf(rcId)||{}).nome||""} ${curK()}`;window.print();setTimeout(()=>document.title=t,1500)};
+
 /* ---------- formulário ---------- */
 let fTipo="venda",editing=null;
 const pagSel=(id,sel)=>`<select id="${id}"><optgroup label="Cartão de crédito">${cfg.cards.map(c=>opt("card:"+c.nome,c.nome,sel)).join("")}</optgroup><optgroup label="Conta (débito, Pix, boleto)">${cfg.contas.filter(c=>c.tipo==="banco").map(c=>opt("conta:"+c.nome,c.nome,sel)).join("")}</optgroup></select>`;
@@ -1337,7 +1441,7 @@ async function jSave(){const J=IMP.data;
 
 /* ---------- configurar ---------- */
 const CFG_UI=[
- {sec:"cnpjs",title:"Empresas (CNPJ)",hint:"No Simples, deixe a alíquota em branco para o app calcular pela faixa de faturamento, ou preencha com a alíquota que a contabilidade usa. “Faturamento 12 meses antes” serve para calcular a faixa enquanto o app ainda não tem um ano de vendas.",fields:[["nome","Nome"],["regime","Regime",[["simples","Simples Nacional"],["mei","MEI"]]],["anexo","Anexo",[["II","II (sem IPI e ICMS)"],["III","III"],["V","V"]]],["aliq","Alíquota fixa %","pct"],["rbtIni","Faturamento 12 meses antes do app","money"],["mei","DAS fixo MEI","money"]],add:()=>({id:uid("c"),nome:"Nova empresa",regime:"simples",anexo:"III",aliq:"",rbtIni:0,mei:0})},
+ {sec:"cnpjs",title:"Empresas (CNPJ)",hint:"No Simples, deixe a alíquota em branco para o app calcular pela faixa de faturamento, ou preencha com a alíquota que a contabilidade usa. “Faturamento 12 meses antes” serve para calcular a faixa enquanto o app ainda não tem um ano de vendas. Pró-labore: tudo o que você retirar no mês até esse valor (menos o INSS) conta como pró-labore; o que passar disso vira distribuição de lucros sozinho.",fields:[["nome","Nome"],["regime","Regime",[["simples","Simples Nacional"],["mei","MEI"]]],["anexo","Anexo",[["II","II (sem IPI e ICMS)"],["III","III"],["V","V"]]],["aliq","Alíquota fixa %","pct"],["rbtIni","Faturamento 12 meses antes do app","money"],["mei","DAS fixo MEI","money"],["prol","Pró-labore (bruto)","money"],["inssPct","INSS do sócio %","num"],["doc","CNPJ nº"]],add:()=>({id:uid("c"),nome:"Nova empresa",regime:"simples",anexo:"III",aliq:"",rbtIni:0,mei:0,prol:0,inssPct:11,doc:""})},
  {sec:"prods",title:"Produtos",hint:"Teste: aparece separado no painel. Pausado: some das listas de lançamento, mas continua no histórico.",fields:[["nome","Nome"],["cnpj","Empresa","cnpj"],["papel","Papel",[["principal","Principal"],["bump","Order bump"],["bump e direto","Bump e direto"]]],["status","Situação",[["ativo","Ativo"],["teste","Teste"],["pausado","Pausado"]]],["plat","Plataforma","plat"],["preco","Preço","money"]],add:()=>({id:uid("p"),nome:"Novo produto",cnpj:fc||"ft",papel:"principal",status:"teste",plat:"Greenn",preco:""})},
  {sec:"plats",title:"Plataformas de venda",hint:"Taxa cobrada em cada venda. A conta é onde o dinheiro da venda fica até o saque. Confira as taxas da Hotmart e da Kiwify no seu plano.",fields:[["nome","Nome"],["pct","Taxa %","num"],["fixo","Fixo por venda","money"],["conta","Conta","conta"]],add:()=>({nome:"Nova",pct:0,fixo:0,conta:""})},
  {sec:"ads",title:"Contas de anúncio",hint:"Em real: 12,15% de impostos dentro do valor cobrado. Em dólar: 0% de impostos e 3,5% de IOF somado. Renomeie com o nome real de cada conta.",fields:[["nome","Nome"],["cnpj","Empresa","cnpj"],["moeda","Moeda",[["BRL","Real"],["USD","Dólar"]]],["imp","Impostos dentro %","num"],["iof","IOF somado %","num"]],add:()=>({id:uid("a"),nome:"Nova conta",cnpj:fc||"ft",moeda:"BRL",imp:12.15,iof:0})},
@@ -1372,7 +1476,7 @@ $("next").onclick=()=>{cur=cur.m<11?{y:cur.y,m:cur.m+1}:{y:cur.y+1,m:0};render()
 addEventListener("hashchange",()=>{render();scrollTo(0,0)});
 const temaSet=claro=>{if(claro)document.documentElement.dataset.theme="light";else delete document.documentElement.dataset.theme;$("tema").textContent=claro?"🌙":"☀️";try{localStorage.setItem("financas-tema",claro?"claro":"escuro")}catch(e){}};
 temaSet(document.documentElement.dataset.theme==="light");$("tema").onclick=()=>temaSet(document.documentElement.dataset.theme!=="light");
-function normCfg(c){const o={...clone(DEF_CFG),...(c||{})};delete o.kind;for(const k of Object.keys(DEF_CFG))if(!Array.isArray(o[k]))o[k]=clone(DEF_CFG[k]);return o}
+function normCfg(c){const o={...clone(DEF_CFG),...(c||{})};delete o.kind;for(const k of Object.keys(DEF_CFG))if(!Array.isArray(o[k]))o[k]=clone(DEF_CFG[k]);for(const c of o.cnpjs){if(c.prol==null)c.prol=c.regime==="mei"?0:1621;if(c.inssPct==null)c.inssPct=11}return o}
 async function load(){const rows=await store.all();months={};for(const r of rows){if(r.key==="emp-cfg"){cfg=normCfg(r.body);cfgRev=+r.rev||0}else if(r.key.startsWith("emp-m-")){months[r.key.slice(6)]=(r.body&&r.body.txs)||[]}}
  setFirstK();
  if(!cfgRev)await saveCfg()}
@@ -1424,7 +1528,7 @@ boot();
 </script>
 <!-- MENU:INICIO (menu de baixo no celular) -->
 <nav class="bnav" id="bnav" aria-label="Menu"><a href="#painel" data-go="painel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v9H4z"/></svg>Painel</a><a href="#panorama" data-go="panorama"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l5-6 4 4 7-8"/><path d="M15 7h4v4"/></svg>Panorama</a><button type="button" class="bplus" data-click="add" aria-label="Lançar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><a href="#lancamentos" data-go="lancamentos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>Lançamentos</a><button type="button" id="bn-mais" class="bn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg>Mais<i id="bn-n" hidden></i></button></nav>
-<div class="msheet" id="msheet" role="dialog" aria-modal="true" aria-label="Mais opções"><div class="mbox"><div class="grab"></div><a href="#produtos" data-go="produtos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg>Produtos</a><a href="#contas" data-go="contas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/></svg>Contas e cartões</a><a href="#impostos" data-go="impostos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>Impostos</a><a href="#config" data-go="config"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Configurar</a><a href="./"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Pessoal<small>abrir ↗</small></a><hr><button type="button" id="ms-bk" data-click="bk-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10l9-6 9 6"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/></svg>Bancos para confirmar<span class="mn" id="ms-bkn" hidden></span></button><button type="button" id="ms-tv" data-click="tv-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Bloqueio do app (PIN e digital)</button><button type="button" data-click="tema"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>Tema<small id="ms-tema"></small></button></div></div>
+<div class="msheet" id="msheet" role="dialog" aria-modal="true" aria-label="Mais opções"><div class="mbox"><div class="grab"></div><a href="#produtos" data-go="produtos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/></svg>Produtos</a><a href="#contas" data-go="contas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/></svg>Contas e cartões</a><a href="#impostos" data-go="impostos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg>Impostos</a><a href="#contab" data-go="contab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/></svg>Contabilidade</a><a href="#config" data-go="config"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Configurar</a><a href="./"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Pessoal<small>abrir ↗</small></a><hr><button type="button" id="ms-bk" data-click="bk-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10l9-6 9 6"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/></svg>Bancos para confirmar<span class="mn" id="ms-bkn" hidden></span></button><button type="button" id="ms-tv" data-click="tv-btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Bloqueio do app (PIN e digital)</button><button type="button" data-click="tema"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>Tema<small id="ms-tema"></small></button></div></div>
 <script>
 /* menu de baixo (celular): marca a aba atual, abre a folha "Mais" e repassa os toques para os botões que já existem */
 (function(){const nav=document.getElementById("bnav"),sh=document.getElementById("msheet");if(!nav||!sh)return;
@@ -1445,7 +1549,7 @@ const bt=()=>{const bk=document.getElementById("bk-btn"),n=bk&&bk.querySelector(
 /* celular: marca as tabelas para virarem cartões. Cada célula ganha o nome da coluna (data-l);
    a coluna principal (descrição/nome) vira o título do cartão. As tabelas de resultado (DRE) continuam como tabela. */
 (function(){const TIT={ltab:2};let t=null;
-function marca(){document.querySelectorAll("main table:not(.dre):not(.dreano)").forEach(tb=>{const rows=[...tb.rows];if(!rows.length)return;const h=rows.find(r=>r.querySelector("th"));if(!h)return;tb.classList.add("mc");h.classList.add("mh");
+function marca(){document.querySelectorAll("main table:not(.dre):not(.dreano):not(.rtab)").forEach(tb=>{const rows=[...tb.rows];if(!rows.length)return;const h=rows.find(r=>r.querySelector("th"));if(!h)return;tb.classList.add("mc");h.classList.add("mh");
   const nomes=[];[...h.cells].forEach(c=>{for(let i=0;i<(c.colSpan||1);i++)nomes.push(c.textContent.trim())});const ti=TIT[tb.id]??0;
   rows.forEach(r=>{if(r===h)return;let col=0;const cs=[...r.cells];if(cs.length===1&&(cs[0].colSpan||1)>1){cs[0].classList.add("mw");return}
     cs.forEach(c=>{const n=nomes[col]||"";c.dataset.l=n;if(col===ti&&cs.length>1)c.classList.add("mt");col+=c.colSpan||1})})})}
