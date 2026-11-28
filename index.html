@@ -667,7 +667,9 @@ html{overflow-x:clip}
 </style>
 <!-- VISUAL:FIM -->
 <style>/* LISTA:INICIO cor por categoria nas listas e abertura suave (Cartões e Lançamentos) */
-:root{--lsbg:color-mix(in srgb,var(--sky) 22%,var(--panel))}
+:root{--lsbg:#fff}
+.ilist2,#list .row.dop,#list .dayh.open{--lsbg:#ffffff;--ink:#0d2238;--mute:#5a6f86;--line:#dbe4ee;--sky:#0a6fc2;--pink:#d6336c;--amber:#9a6200;--ok:#1b8350;--pv:#4f5bd5;color:var(--ink)}
+:root[data-theme=light] :is(.ilist2,#list .row.dop,#list .dayh.open){--lsbg:#123f6e;--ink:#f2f7fc;--mute:#a9c1db;--line:#2a5d93;--sky:#8fd3ff;--pink:#ff7aa2;--amber:#ffd38f;--ok:#6fe3a8;--pv:#aab8ff}
 .ic[style*="--ic"]{border-color:transparent!important;background:color-mix(in srgb,var(--ic) 20%,transparent);color:var(--ic)!important}
 .ilist2{background:var(--lsbg);border-radius:14px;padding:2px 12px}
 #ctdet .ilist2 .irow+.irow{border-top-color:color-mix(in srgb,var(--line) 70%,transparent)}
