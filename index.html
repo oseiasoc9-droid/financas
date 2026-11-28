@@ -426,9 +426,9 @@ async function confere(){/* o que já estava lançado no app fica ligado ao banc
     await muda(b=>{for(const x of F)b.feito[x.t.id]={s:"l",t:"",d:hoje()}});/* marca antes, para nunca lançar duas vezes */
     let novos;try{novos=await P.lancar(F)}catch(e){await muda(b=>{for(const x of F)delete b.feito[x.t.id]});return}
     await muda(b=>{F.forEach((x,i)=>{if(b.feito[x.t.id])b.feito[x.t.id].t=novos[i]||""})})}catch(e){}finally{autoRodando=false}}
-function sugestao(x){const s=sug[x.t.id]||{},ap=(doc.apr[P.lado]||{})[loja(x.t)];const op=P.cats(x.saida).map(o=>o[0]);
-  const pd=P.padrao?P.padrao(x):"";/* padrão da página (ex.: rendimento da conta) vem antes da sugestão da IA */
-  const cat=ap&&op.includes(ap)?ap:(pd&&op.includes(pd)?pd:(s.cat&&op.includes(s.cat)?s.cat:""));return {desc:s.desc||limpa(x.t.loja||x.t.desc),cat}}
+function sugestao(x){const s=sug[x.t.id]||{},ap=(doc.apr[P.lado]||{})[loja(x.t)];const op=P.cats(x.saida,x).map(o=>o[0]);
+  const pd=P.padrao?P.padrao(x):"";/* padrão da página (ex.: rendimento vai para a própria conta) vem antes do que foi escolhido para a mesma loja e da IA */
+  const cat=pd&&op.includes(pd)?pd:(ap&&op.includes(ap)?ap:(s.cat&&op.includes(s.cat)?s.cat:""));return {desc:s.desc||limpa(x.t.loja||x.t.desc),cat}}
 const limpa=s=>String(s||"").replace(/\*/g," ").replace(/\s+/g," ").trim().toLowerCase().replace(/(^|\s)\S/g,m=>m.toUpperCase()).slice(0,40);
 let iaDeNovo=false;
 async function pedeIA(){
@@ -903,6 +903,8 @@ function faturaDe(x,usados){const d=semAcento(x.txt);let cs=null;
     /* a mais parecida no valor; empate, a de vencimento mais perto do pagamento */
     .sort((a,b)=>(Math.abs(a.valor-x.valor)-Math.abs(b.valor-x.valor))||(Math.abs(dia(a.data)-dia(x.data))-Math.abs(dia(b.data)-dia(x.data))));
   const f=F[0];if(!f)return null;const [card,due]=f.id.slice(4).split("|");return {id:f.id,card,due,valor:f.valor}}
+/* entrada que o banco chama de rendimento (MP: "Rendimentos" / "Proceeds interests and dividends") */
+const ehRend=x=>!x.saida&&String(x.alvo||"").startsWith("conta:")&&/rendiment|interest|dividend|juros/.test(semAcento(`${x.t.desc} ${x.t.cat||""}`));
 const bancoPessoal={lado:"p",sb:()=>sb,user:()=>user,
   faturaDe,
   /* pagamento de fatura ligado ao banco: as compras pendentes daquela fatura ficam pagas, na conta e na data do pagamento */
@@ -912,16 +914,16 @@ const bancoPessoal={lado:"p",sb:()=>sb,user:()=>user,
   existentes:()=>[...faturasBanco(),...all().filter(t=>!t.prev&&+t.valor).flatMap(t=>t.tipo==="t"?[{id:t.id,alvo:"conta:"+t.de,saida:true,valor:Math.abs(+t.valor),data:t.data},{id:t.id+"#",alvo:"conta:"+t.para,saida:false,valor:Math.abs(+t.valor),data:t.data}]:[{id:t.id,alvo:t.cartao?"card:"+t.cartao:"conta:"+t.conta,saida:t.tipo==="d",valor:Math.abs(+t.valor),data:t.compra||t.data,...(t.cartao&&!t.compra?{ate:t.data}:{})}])],
   alvos:cartao=>cartao?uniq(Object.keys(CARDS),all().map(t=>t.cartao)).map(c=>["card:"+c,"Cartão "+c]):contaNames().map(c=>["conta:"+c,"Conta "+c]),
   nomeAlvo:a=>(a.startsWith("card:")?"Cartão ":"Conta ")+a.slice(a.indexOf(":")+1),
-  /* entrada numa conta (ex.: rendimento do MP): a receita fica na própria conta, e o rótulo diz qual */
-  cats:(saida,x)=>{const dest=!saida&&x&&String(x.alvo||"").startsWith("conta:")?x.alvo.slice(6):"";return [...cats(saida?"d":"r").map(c=>[c,dest?`${c} (na conta ${dest})`:c]),...caixinhas().map(c=>["tr:"+c.nome,(saida?"Guardar em ":"Resgatar de ")+c.nome])]},
-  /* rendimento que o banco paga na conta entra como receita "Rendimentos" na própria conta (não é resgate de caixinha) */
-  padrao:x=>!x.saida&&String(x.alvo||"").startsWith("conta:")&&/rendiment|interest|dividend|juros/.test(semAcento(`${x.t.desc} ${x.t.cat||""}`))?"Rendimentos":"",
+  /* nas entradas, além das categorias: "Rendimentos na conta MP Oseias" / "MP Tainá" (receita Rendimentos lançada naquela conta) */
+  cats:saida=>[...cats(saida?"d":"r").map(c=>[c,c]),...(saida?[]:(cfg.contas||[]).filter(c=>c.tipo!=="caixinha").map(c=>["rd:"+c.nome,"Rendimentos na conta "+c.nome])),...caixinhas().map(c=>["tr:"+c.nome,(saida?"Guardar em ":"Resgatar de ")+c.nome])],
+  padrao:x=>ehRend(x)?"rd:"+x.alvo.slice(6):"",
   /* guardar ou resgatar dinheiro de caixinha (ex.: MP "Dinheiro reservado IPVA" / "Dinheiro retirado IPVA") vira transferência sozinho */
   auto:x=>{if(!x.alvo.startsWith("conta:"))return null;const c=caixinhaDoBanco(x.alvo.slice(6),x.t.desc);return c?{desc:"Transferência",cat:"tr:"+c.nome}:null},
   recentes:()=>all().filter(t=>t.desc&&t.cat&&t.tipo!=="t"&&!t.prev).sort((a,b)=>(b.ts||0)-(a.ts||0)).slice(0,60).map(t=>`${t.desc} → ${t.cat}`),
   async lancar(L){const ids=[],list=L.map(x=>{const id=uid("t-");ids.push(id);const card=x.alvo.startsWith("card:")?x.alvo.slice(5):"",conta=card?"":x.alvo.slice(6);
     const valor=Math.round(x.valor*100)/100;
     if(String(x.cat).startsWith("tr:")){const cx=x.cat.slice(3);return {id,tipo:"t",valor,desc:x.desc||"Transferência",obs:x.obs,cat:"",classe:"",conta:"",cartao:"",parcela:"",status:"pago",data:x.data,de:x.saida?conta:cx,para:x.saida?cx:conta,ts:Date.now()}}
+    if(String(x.cat).startsWith("rd:"))return {id,tipo:"r",valor,desc:x.desc||"Rendimentos",obs:x.obs,cat:"Rendimentos",classe:"",conta:x.cat.slice(3),cartao:"",parcela:"",status:"pago",data:x.data,ts:Date.now()};
     if(!x.saida)return {id,tipo:"r",valor,desc:x.desc,obs:x.obs,cat:x.cat,classe:"",conta,cartao:"",parcela:"",status:"pago",data:x.data,ts:Date.now()};
     const fat=card&&CARDS[card];return {id,tipo:"d",valor,desc:x.desc,obs:x.obs,cat:x.cat,classe:CAT_CLS[x.cat]||(/^projeto/i.test(x.cat)?"Reembolsável":""),conta,cartao:card,parcela:"",status:card?"pendente":"pago",data:fat?faturaDue(card,x.data):x.data,...(fat?{compra:x.data}:{}),ts:Date.now()}});
     await saveTxs(list);return ids}};

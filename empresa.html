@@ -412,9 +412,9 @@ async function confere(){/* o que já estava lançado no app fica ligado ao banc
     await muda(b=>{for(const x of F)b.feito[x.t.id]={s:"l",t:"",d:hoje()}});/* marca antes, para nunca lançar duas vezes */
     let novos;try{novos=await P.lancar(F)}catch(e){await muda(b=>{for(const x of F)delete b.feito[x.t.id]});return}
     await muda(b=>{F.forEach((x,i)=>{if(b.feito[x.t.id])b.feito[x.t.id].t=novos[i]||""})})}catch(e){}finally{autoRodando=false}}
-function sugestao(x){const s=sug[x.t.id]||{},ap=(doc.apr[P.lado]||{})[loja(x.t)];const op=P.cats(x.saida).map(o=>o[0]);
-  const pd=P.padrao?P.padrao(x):"";/* padrão da página (ex.: rendimento da conta) vem antes da sugestão da IA */
-  const cat=ap&&op.includes(ap)?ap:(pd&&op.includes(pd)?pd:(s.cat&&op.includes(s.cat)?s.cat:""));return {desc:s.desc||limpa(x.t.loja||x.t.desc),cat}}
+function sugestao(x){const s=sug[x.t.id]||{},ap=(doc.apr[P.lado]||{})[loja(x.t)];const op=P.cats(x.saida,x).map(o=>o[0]);
+  const pd=P.padrao?P.padrao(x):"";/* padrão da página (ex.: rendimento vai para a própria conta) vem antes do que foi escolhido para a mesma loja e da IA */
+  const cat=pd&&op.includes(pd)?pd:(ap&&op.includes(ap)?ap:(s.cat&&op.includes(s.cat)?s.cat:""));return {desc:s.desc||limpa(x.t.loja||x.t.desc),cat}}
 const limpa=s=>String(s||"").replace(/\*/g," ").replace(/\s+/g," ").trim().toLowerCase().replace(/(^|\s)\S/g,m=>m.toUpperCase()).slice(0,40);
 let iaDeNovo=false;
 async function pedeIA(){
