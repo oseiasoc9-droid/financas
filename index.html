@@ -712,6 +712,21 @@ html{overflow-x:clip}
   <button class="btn pri" id="add" aria-label="Novo lançamento">+ Novo lançamento</button>
 </div></header>
 
+<style>/* DOBRA:INICIO seções do Painel recolhidas no celular, abrem ao tocar */
+.dobh .chev{display:none}
+@media(max-width:700px){
+.panel.dob{padding:0!important;overflow:hidden}
+.panel.dob .dobh{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;padding:14px 18px;cursor:pointer;user-select:none;background:#1f5a93;color:var(--ink);-webkit-tap-highlight-color:transparent}
+.panel.dob .dobh h2{margin:0 0 2px}.panel.dob .dobh .hint{margin:0;color:var(--mute)}
+.panel.dob .dobh .chev{display:block;font-style:normal;font-size:18px;color:var(--mute);transition:transform .25s ease}
+.panel.dob.aberto .dobh .chev{transform:rotate(90deg)}
+.panel.dob .dobc{padding:14px 18px 18px}
+.panel.dob:not(.aberto) .dobc{display:none}
+.panel.dob.aberto .dobc>*{animation:lsAbre .32s ease-out both}
+:root[data-theme=light] .panel.dob .dobh{background:#0a6fc2;color:#fff;--ink:#fff;--mute:#d4e7fa}
+}
+@media(max-width:700px) and (prefers-reduced-motion:reduce){.panel.dob.aberto .dobc>*{animation:none}}
+/* DOBRA:FIM */</style>
 <main class="wrap">
 <section id="painel">
   <div class="ialert" id="ialert" hidden></div><div class="ini" id="ini"></div>
@@ -720,15 +735,31 @@ html{overflow-x:clip}
   <div class="panel venc" id="venc" hidden></div><div class="figs" id="figs"></div><div class="iult" id="iult"></div>
   <div class="grid2">
     <div class="panel"><h2>Saldo ao longo do mês</h2><p class="hint">Entradas menos saídas, acumulado dia a dia, contando o que ainda está pendente.</p><div class="chart" id="tide"><svg id="tsvg"></svg></div></div>
-    <div class="panel"><h2>Por classificação</h2><p class="hint" id="clshint"></p><div id="clsm"></div></div>
+    <div class="panel dob"><h2>Por classificação</h2><p class="hint" id="clshint"></p><div id="clsm"></div></div>
   </div>
   <div class="grid2">
-    <div class="panel"><h2>Por categoria</h2><p class="hint">Gasto do mês. Com orçamento definido, a barra mostra quanto dele foi usado.</p><div id="meters"></div></div>
-    <div class="panel"><h2>Faturas do mês</h2><p class="hint">Parcelas e compras lançadas em cada cartão.</p><div id="cards"></div></div>
+    <div class="panel dob"><h2>Por categoria</h2><p class="hint">Gasto do mês. Com orçamento definido, a barra mostra quanto dele foi usado.</p><div id="meters"></div></div>
+    <div class="panel dob"><h2>Faturas do mês</h2><p class="hint">Parcelas e compras lançadas em cada cartão.</p><div id="cards"></div></div>
   </div>
-  <div class="panel" id="prevp" style="margin-bottom:18px" hidden><h2>Previsões do mês</h2><p class="hint">Quanto já foi gasto de cada previsão. O que ainda falta entra como pendente no mês.</p><div class="legend2"><span class="badge ok" style="margin:0">concluída</span><span class="badge pend" style="margin:0">faltando</span><span class="badge over" style="margin:0">passou do previsto</span></div><div id="prevm"></div></div><div class="panel" id="projp" style="margin-bottom:18px" hidden><h2>Projetos a reembolsar</h2><p class="hint">Gastos de trabalho pagos com dinheiro pessoal (categoria “Projeto…”). Não contam no teto nem nas metas. Quando o pagamento entrar, lance como receita na mesma categoria.</p><div id="projm"></div></div><div class="panel" style="margin-bottom:30px"><h2 id="yrt">O ano</h2><div class="legend"><span><b style="background:var(--sky)"></b>Receitas</span><span><b style="background:var(--pink)"></b>Despesas</span><span>Toque num mês para abri-lo</span></div><div class="yr" id="yr"></div></div>
+  <div class="panel dob" id="prevp" style="margin-bottom:18px" hidden><h2>Previsões do mês</h2><p class="hint">Quanto já foi gasto de cada previsão. O que ainda falta entra como pendente no mês.</p><div class="legend2"><span class="badge ok" style="margin:0">concluída</span><span class="badge pend" style="margin:0">faltando</span><span class="badge over" style="margin:0">passou do previsto</span></div><div id="prevm"></div></div><div class="panel" id="projp" style="margin-bottom:18px" hidden><h2>Projetos a reembolsar</h2><p class="hint">Gastos de trabalho pagos com dinheiro pessoal (categoria “Projeto…”). Não contam no teto nem nas metas. Quando o pagamento entrar, lance como receita na mesma categoria.</p><div id="projm"></div></div><div class="panel" style="margin-bottom:30px"><h2 id="yrt">O ano</h2><div class="legend"><span><b style="background:var(--sky)"></b>Receitas</span><span><b style="background:var(--pink)"></b>Despesas</span><span>Toque num mês para abri-lo</span></div><div class="yr" id="yr"></div></div>
 </section>
 
+<script>/* DOBRA:INICIO */
+document.querySelectorAll("#painel .panel.dob").forEach(p=>{
+  const h=document.createElement("div"),t=document.createElement("div"),c=document.createElement("div");
+  h.className="dobh";h.setAttribute("role","button");h.tabIndex=0;h.setAttribute("aria-expanded","false");
+  c.className="dobc";
+  const tit=p.querySelector("h2"),hint=p.querySelector(".hint");
+  t.append(tit);if(hint)t.append(hint);
+  const ch=document.createElement("i");ch.className="chev";ch.textContent="▸";
+  h.append(t,ch);
+  while(p.firstChild)c.append(p.firstChild);
+  p.append(h,c);
+  const tg=()=>{const a=p.classList.toggle("aberto");h.setAttribute("aria-expanded",a)};
+  h.addEventListener("click",tg);
+  h.addEventListener("keydown",e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();tg()}});
+});
+/* DOBRA:FIM */</script>
 <section id="lancamentos" hidden>
   <h1>Lançamentos</h1>
   <div class="tools">
