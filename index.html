@@ -421,7 +421,8 @@ async function confere(){/* o que já estava lançado no app fica ligado ao banc
     let novos;try{novos=await P.lancar(F)}catch(e){await muda(b=>{for(const x of F)delete b.feito[x.t.id]});return}
     await muda(b=>{F.forEach((x,i)=>{if(b.feito[x.t.id])b.feito[x.t.id].t=novos[i]||""})})}catch(e){}finally{autoRodando=false}}
 function sugestao(x){const s=sug[x.t.id]||{},ap=(doc.apr[P.lado]||{})[loja(x.t)];const op=P.cats(x.saida).map(o=>o[0]);
-  const cat=ap&&op.includes(ap)?ap:(s.cat&&op.includes(s.cat)?s.cat:"");return {desc:s.desc||limpa(x.t.loja||x.t.desc),cat}}
+  const pd=P.padrao?P.padrao(x):"";/* padrão da página (ex.: rendimento da conta) vem antes da sugestão da IA */
+  const cat=ap&&op.includes(ap)?ap:(pd&&op.includes(pd)?pd:(s.cat&&op.includes(s.cat)?s.cat:""));return {desc:s.desc||limpa(x.t.loja||x.t.desc),cat}}
 const limpa=s=>String(s||"").replace(/\*/g," ").replace(/\s+/g," ").trim().toLowerCase().replace(/(^|\s)\S/g,m=>m.toUpperCase()).slice(0,40);
 let iaDeNovo=false;
 async function pedeIA(){
@@ -479,7 +480,7 @@ function desenha(){if(!el||el.hidden||!doc){conta();return}
       for(const x of out){const s=sugestao(x);
         h+=`<div class="bk-it" data-it="${esc(x.t.id)}"><div><b style="font-weight:600">${br(x.data)}</b> · ${esc(limpa(x.t.desc))}<span class="bk-b ${x.saida?"out":"in"}">${x.saida?"saída":"entrada"}</span>${x.fp?`<span class="bk-b pend">parece a fatura ${esc(x.fp.card)} de ${br(x.fp.due)}</span>`:x.fat?`<span class="bk-b pend">parece pagamento de fatura</span>`:""}${x.t.parc>1?`<span class="bk-b pend">parcelado ${x.t.nparc?x.t.nparc+"/":""}${x.t.parc}x</span>`:""}
           <small>${esc(P.nomeAlvo(x.alvo))} · ${nomeConta(x.c)}${x.t.cat?" · banco diz: "+esc(x.t.cat):""}${x.fp?` · no app essa fatura tem ${brl(x.fp.valor)}`:""}</small></div><div class="bk-v">${brl(x.valor)}</div>
-          <div class="bk-f"><input data-desc value="${esc(s.desc)}" aria-label="Descrição" maxlength="60"><select data-cat aria-label="Categoria">${opts(P.cats(x.saida),s.cat,"Escolha a categoria")}</select>${x.fp?`<button class="pri" data-fp="${esc(x.t.id)}">É essa fatura (marcar paga)</button>`:""}<button class="${x.fp?"":"pri"}" data-ok="${esc(x.t.id)}">Lançar</button><button data-ign="${esc(x.t.id)}">Ignorar</button></div></div>`}}}
+          <div class="bk-f"><input data-desc value="${esc(s.desc)}" aria-label="Descrição" maxlength="60"><select data-cat aria-label="Categoria">${opts(P.cats(x.saida,x),s.cat,"Escolha a categoria")}</select>${x.fp?`<button class="pri" data-fp="${esc(x.t.id)}">É essa fatura (marcar paga)</button>`:""}<button class="${x.fp?"":"pri"}" data-ok="${esc(x.t.id)}">Lançar</button><button data-ign="${esc(x.t.id)}">Ignorar</button></div></div>`}}}
   else if(aba==="feitos"){const tx=Object.fromEntries((dados&&dados.txs||[]).map(t=>[t.id,t]));
     const L=Object.entries(doc.feito).filter(([id])=>tx[id]&&doc.contas[tx[id].acc]&&doc.contas[tx[id].acc].lado===P.lado).sort((a,b)=>(tx[b[0]].data||"").localeCompare(tx[a[0]].data||"")).slice(0,80);
     h+=L.length?`<p class="bk-m">O que veio do banco e o que aconteceu com cada um. “Voltar” devolve para a caixa (não apaga o lançamento do app).</p>`+L.map(([id,f])=>{const t=tx[id];const v=Math.abs(+t.valor||0);
@@ -500,7 +501,7 @@ function conta(){const b=document.getElementById("bk-btn");if(!b||!P)return;cons
 async function abre(){ui().hidden=false;try{if(!doc)await ler()}catch(e){erro=e.message}desenha();buscar(false)}
 function botao(){const t=document.getElementById("tema");if(!t||document.getElementById("bk-btn"))return;const b=document.createElement("button");b.type="button";b.className="tbtn";b.id="bk-btn";b.textContent="🏦";b.title="Bancos";b.setAttribute("aria-label","Lançamentos dos bancos");b.onclick=abre;(document.getElementById("tv-btn")||t).after(b)}
 return {
-  /* a página chama depois do login, com: lado ("p"|"e"), sb(), user(), existentes(), alvos(cartao), nomeAlvo(alvo), cats(saida) → [[valor,rótulo]], recentes(), lancar(lista) → ids */
+  /* a página chama depois do login, com: lado ("p"|"e"), sb(), user(), existentes(), alvos(cartao), nomeAlvo(alvo), cats(saida,item?) → [[valor,rótulo]], padrao(item) → categoria sugerida (opcional), recentes(), lancar(lista) → ids */
   async iniciar(adapt){P=adapt;botao();try{dados=JSON.parse(ls.get(ck())||"null");sug=JSON.parse(ls.get(ck()+"-sug")||"{}")}catch(e){}
     try{await ler();await confere();conta();await buscar(false);conta()}catch(e){}},
   abrir:abre,
@@ -905,7 +906,10 @@ const bancoPessoal={lado:"p",sb:()=>sb,user:()=>user,
   existentes:()=>[...faturasBanco(),...all().filter(t=>!t.prev&&+t.valor).flatMap(t=>t.tipo==="t"?[{id:t.id,alvo:"conta:"+t.de,saida:true,valor:Math.abs(+t.valor),data:t.data},{id:t.id+"#",alvo:"conta:"+t.para,saida:false,valor:Math.abs(+t.valor),data:t.data}]:[{id:t.id,alvo:t.cartao?"card:"+t.cartao:"conta:"+t.conta,saida:t.tipo==="d",valor:Math.abs(+t.valor),data:t.compra||t.data,...(t.cartao&&!t.compra?{ate:t.data}:{})}])],
   alvos:cartao=>cartao?uniq(Object.keys(CARDS),all().map(t=>t.cartao)).map(c=>["card:"+c,"Cartão "+c]):contaNames().map(c=>["conta:"+c,"Conta "+c]),
   nomeAlvo:a=>(a.startsWith("card:")?"Cartão ":"Conta ")+a.slice(a.indexOf(":")+1),
-  cats:saida=>[...cats(saida?"d":"r").map(c=>[c,c]),...caixinhas().map(c=>["tr:"+c.nome,(saida?"Guardar em ":"Resgatar de ")+c.nome])],
+  /* entrada numa conta (ex.: rendimento do MP): a receita fica na própria conta, e o rótulo diz qual */
+  cats:(saida,x)=>{const dest=!saida&&x&&String(x.alvo||"").startsWith("conta:")?x.alvo.slice(6):"";return [...cats(saida?"d":"r").map(c=>[c,dest?`${c} (na conta ${dest})`:c]),...caixinhas().map(c=>["tr:"+c.nome,(saida?"Guardar em ":"Resgatar de ")+c.nome])]},
+  /* rendimento que o banco paga na conta entra como receita "Rendimentos" na própria conta (não é resgate de caixinha) */
+  padrao:x=>!x.saida&&String(x.alvo||"").startsWith("conta:")&&/rendiment|interest|dividend|juros/.test(semAcento(`${x.t.desc} ${x.t.cat||""}`))?"Rendimentos":"",
   /* guardar ou resgatar dinheiro de caixinha (ex.: MP "Dinheiro reservado IPVA" / "Dinheiro retirado IPVA") vira transferência sozinho */
   auto:x=>{if(!x.alvo.startsWith("conta:"))return null;const c=caixinhaDoBanco(x.alvo.slice(6),x.t.desc);return c?{desc:"Transferência",cat:"tr:"+c.nome}:null},
   recentes:()=>all().filter(t=>t.desc&&t.cat&&t.tipo!=="t"&&!t.prev).sort((a,b)=>(b.ts||0)-(a.ts||0)).slice(0,60).map(t=>`${t.desc} → ${t.cat}`),
