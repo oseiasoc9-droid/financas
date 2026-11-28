@@ -375,10 +375,16 @@ async function buscar(forcar){
 
 /* ---------- caixa "Para confirmar" ---------- */
 const doLado=()=>Object.entries(doc?doc.contas:{}).filter(([,c])=>c.lado===P.lado);
+/* Mercado Pago: guardar ou resgatar da caixinha vem em par, "Dinheiro retirado IPVA" (o movimento de verdade) e "Dinheiro retirado" sem nome,
+   com o sinal trocado (espelho). O espelho fica de fora: quem vale é o que tem o nome da caixinha */
+function espelhos(){const s=new Set(),T=dados&&dados.txs||[];
+  for(const t of T){const d=nrm(t.desc);if(!/^dinheiro (retirado|reservado|guardado|resgatado)$/.test(d))continue;
+    if(T.some(o=>o!==t&&o.acc===t.acc&&nrm(o.desc).startsWith(d+" ")&&Math.abs(+o.valor+ +t.valor)<0.011&&dif(o.compra||o.data,t.compra||t.data)<=1))s.add(t.id)}
+  return s}
 function fila(){
   const out=[],dup=[];if(!dados||!doc)return {out,dup};
-  const ex=P.existentes(),usados=new Set(Object.values(doc.feito).map(f=>f.t).filter(Boolean));
-  for(const t of dados.txs||[]){const c=doc.contas[t.acc];if(!c||c.lado!==P.lado||!c.alvo||doc.feito[t.id])continue;
+  const ex=P.existentes(),usados=new Set(Object.values(doc.feito).map(f=>f.t).filter(Boolean)),esp=espelhos();
+  for(const t of dados.txs||[]){const c=doc.contas[t.acc];if(!c||c.lado!==P.lado||!c.alvo||doc.feito[t.id]||esp.has(t.id))continue;
     if(t.st==="PENDING")continue;/* espera o banco confirmar: a transação pendente pode mudar de código */
     const data=t.compra||t.data;if(!data||data<doc.inicio)continue;
     const cred=c.tipo==="CREDIT",saida=cred?+t.valor>0:+t.valor<0,valor=Math.round(Math.abs(+t.valor||0)*100)/100;if(valor<0.01)continue;
