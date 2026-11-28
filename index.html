@@ -914,8 +914,8 @@ const bancoPessoal={lado:"p",sb:()=>sb,user:()=>user,
   existentes:()=>[...faturasBanco(),...all().filter(t=>!t.prev&&+t.valor).flatMap(t=>t.tipo==="t"?[{id:t.id,alvo:"conta:"+t.de,saida:true,valor:Math.abs(+t.valor),data:t.data},{id:t.id+"#",alvo:"conta:"+t.para,saida:false,valor:Math.abs(+t.valor),data:t.data}]:[{id:t.id,alvo:t.cartao?"card:"+t.cartao:"conta:"+t.conta,saida:t.tipo==="d",valor:Math.abs(+t.valor),data:t.compra||t.data,...(t.cartao&&!t.compra?{ate:t.data}:{})}])],
   alvos:cartao=>cartao?uniq(Object.keys(CARDS),all().map(t=>t.cartao)).map(c=>["card:"+c,"Cartão "+c]):contaNames().map(c=>["conta:"+c,"Conta "+c]),
   nomeAlvo:a=>(a.startsWith("card:")?"Cartão ":"Conta ")+a.slice(a.indexOf(":")+1),
-  /* nas entradas, além das categorias: "Rendimentos na conta MP Oseias" / "MP Tainá" (receita Rendimentos lançada naquela conta) */
-  cats:saida=>[...cats(saida?"d":"r").map(c=>[c,c]),...(saida?[]:(cfg.contas||[]).filter(c=>c.tipo!=="caixinha").map(c=>["rd:"+c.nome,"Rendimentos na conta "+c.nome])),...caixinhas().map(c=>["tr:"+c.nome,(saida?"Guardar em ":"Resgatar de ")+c.nome])],
+  /* rendimento (o MP paga pelo dinheiro na conta e nas caixinhas): a lista é só para onde ele vai, cada conta e cada caixinha */
+  cats:(saida,x)=>x&&ehRend(x)?(cfg.contas||[]).map(c=>["rd:"+c.nome,c.nome]):[...cats(saida?"d":"r").map(c=>[c,c]),...caixinhas().map(c=>["tr:"+c.nome,(saida?"Guardar em ":"Resgatar de ")+c.nome])],
   padrao:x=>ehRend(x)?"rd:"+x.alvo.slice(6):"",
   /* guardar ou resgatar dinheiro de caixinha (ex.: MP "Dinheiro reservado IPVA" / "Dinheiro retirado IPVA") vira transferência sozinho */
   auto:x=>{if(!x.alvo.startsWith("conta:"))return null;const c=caixinhaDoBanco(x.alvo.slice(6),x.t.desc);return c?{desc:"Transferência",cat:"tr:"+c.nome}:null},
