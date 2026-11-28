@@ -927,8 +927,8 @@ function saldos(ate=todayS){const S={};for(const c of cfg.contas)S[c.nome]=+c.in
  for(const n in S)S[n]=r2(S[n]);return S}
 function faturas(){const F={};for(const t of all()){const c=pagCard(t);if(!c||(t.k!=="ads"&&t.k!=="desp"))continue;if(fc&&txCnpj(t)!==fc)continue;const due=txDue(c,t),key=fatKey(c,due);const f=F[key]=F[key]||{card:c,due,close:closeOf(c,due),total:0,itens:[],pago:0};if(due>f.due){f.due=due;f.close=closeOf(c,due)}f.total+=txVal(t);f.itens.push(t)}
  /* a mesma fatura pode vir com o vencimento do banco (dia útil) e com o calculado: as duas viram uma só, pelo mês */
- for(const t of all())if(t.k==="pagfat"){const f=F[fatKey(t.card,t.due)];if(f)f.pago+=+t.valor||0}
- return Object.values(F).map(f=>({...f,total:r2(f.total),pago:r2(f.pago),quit:f.pago>=f.total-0.01})).sort((a,b)=>a.due.localeCompare(b.due))}
+ for(const t of all())if(t.k==="pagfat"){const f=F[fatKey(t.card,t.due)];if(f){f.pago+=+t.valor||0;if(t.quita)f.quita=true}}
+ return Object.values(F).map(f=>({...f,total:r2(f.total),pago:r2(f.pago),quit:f.quita||f.pago>=f.total-0.01})).sort((a,b)=>a.due.localeCompare(b.due))}
 function vencList(until){const L=[];for(const f of faturas())if(!f.quit&&f.due<=until)L.push({data:f.due,nome:`Fatura ${f.card}`,valor:r2(f.total-f.pago),det:`fecha ${dShort(f.close)} · ${f.itens.length} ${f.itens.length>1?"itens":"item"}`,fat:f});
  for(const t of all())if((t.k==="desp"||t.k==="ads")&&pagConta(t)&&t.pago===false&&t.data<=until&&pass(t))L.push({data:t.data,nome:t.k==="ads"?"Anúncio":t.desc,valor:txVal(t),det:pagConta(t),tx:t});
  for(const c of cfg.cnpjs){if(fc&&c.id!==fc)continue;for(let i=-3;i<=0;i++){const k=addM(nowK,i),due=dayIn(addM(k,1),20);if(due>until||!firstK||k<firstK)continue;const v=dasMonth(k,c);const pago=inMonth(addM(k,1)).filter(t=>t.k==="desp"&&t.cat==="DAS (pagamento)"&&t.cnpj===c.id).reduce((a,t)=>a+despTot(t),0);if(v>0.004&&pago<v-0.01)L.push({data:due,nome:`DAS ${c.nome}`,valor:r2(v-pago),det:`referente a ${kName(k,{month:"long"})}`})}}
@@ -1377,8 +1377,23 @@ async function load(){const rows=await store.all();months={};for(const r of rows
  setFirstK();
  if(!cfgRev)await saveCfg()}
 /* bancos (Open Finance): o que a caixa "Para confirmar" precisa saber do lado Empresa */
+/* bancos: faturas em aberto dos cartões (todos os CNPJs), para ligar com o pagamento que sai da conta */
+function fatsAbertas(){const f0=fc;fc="";try{return faturas().filter(f=>!f.quit&&f.total-f.pago>0.009)}finally{fc=f0}}
+const semAc=s=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+/* quem recebeu o pagamento diz de qual cartão é a fatura: Pix para a própria InfoPro (conta Cora) = fatura do Cora */
+const PAGA_FAT_E=[[/infopro|cora/,["Cora"]],[/nu pagamentos|nubank/,["Nubank PJ"]],[/digio/,["Digio"]],[/itau|credicard/,["Clickcard"]]];
 const bancoEmpresa={lado:"e",sb:()=>DEMO?null:sb,user:()=>user,
-  existentes(){const out=[];for(const t of Object.values(months).flat()){const v=Math.abs(+(t.k==="ads"?t.cobrado:t.k==="venda"?t.bruto:t.valor)||0);if(!v||t.prev)continue;
+  /* pagamento que não bateu certinho pelo valor: sugere a fatura do cartão pelo destinatário (botão "É essa fatura") */
+  faturaDe(x,usados){const d=semAc(x.txt);let cs=null;for(const [re,L] of PAGA_FAT_E)if(re.test(d)){cs=L;break}if(!cs)return null;const dia=s=>Date.parse(s+"T12:00")/864e5;
+    const F=fatsAbertas().map(f=>({...f,id:"fat:"+f.card+"|"+f.due,resta:r2(f.total-f.pago)})).filter(f=>!usados.has(f.id)&&cs.includes(f.card)&&x.data<=addD(f.due,5)&&dia(f.due)-dia(x.data)<=45)
+      .sort((a,b)=>(Math.abs(a.resta-x.valor)-Math.abs(b.resta-x.valor))||(Math.abs(dia(a.due)-dia(x.data))-Math.abs(dia(b.due)-dia(x.data))));
+    const f=F[0];return f?{id:f.id,card:f.card,due:f.due,valor:f.resta}:null},
+  /* pagamento de fatura ligado ao banco: vira "fatura paga" (pagfat) na conta e na data do pagamento; diferença de até R$ 1 conta como paga inteira */
+  async ligou(L){const up=[],ex=new Set(all().map(t=>t.id));for(const x of L){if(!String(x.id).startsWith("fat:")||!x.alvo.startsWith("conta:"))continue;const i=x.id.lastIndexOf("|"),card=x.id.slice(4,i),due=x.id.slice(i+1),id=`pf-${card}-${due}-${x.data}`;
+      if(ex.has(id)||up.some(u=>u.id===id))continue;const f=fatsAbertas().find(f=>f.card===card&&f.due===due),resta=f?r2(f.total-f.pago):0;
+      up.push({id,k:"pagfat",card,due,valor:r2(x.valor),pag:x.alvo,data:x.data,obs:"Pagamento da fatura (extrato do banco)",...(f&&Math.abs(resta-x.valor)<=1?{quita:true}:{})})}
+    if(up.length){await saveTxs(up);toast(up.length>1?`${up.length} faturas marcadas como pagas pelo banco`:`Fatura ${up[0].card} marcada como paga pelo banco`)}},
+  existentes(){const out=fatsAbertas().map(f=>({id:"fat:"+f.card+"|"+f.due,alvo:"*conta",saida:true,valor:r2(f.total-f.pago),data:f.due,ate:addD(f.due,5)}));for(const t of Object.values(months).flat()){const v=Math.abs(+(t.k==="ads"?t.cobrado:t.k==="venda"?t.bruto:t.valor)||0);if(!v||t.prev)continue;
     if(t.k==="desp"||t.k==="ads"||t.k==="pagfat"){out.push({id:t.id,alvo:t.pag||"",saida:true,valor:v,data:t.data});
       /* o banco mostra o IOF numa transação separada: liga com o IOF calculado do anúncio em dólar ou da compra internacional */
       const iof=t.k==="ads"?adsSplit(t).iof:t.k==="desp"?despIof(t):0;if(iof>0.004)out.push({id:t.id+"#iof",alvo:t.pag||"",saida:true,valor:iof,data:t.data})}
