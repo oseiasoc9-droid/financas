@@ -621,7 +621,7 @@ nav a{border-radius:12px}
 .fpay{width:100%;min-height:50px;font-size:16px;margin-top:12px}
 @media(max-width:780px){.ini{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:700px){#venc .vrow{grid-template-columns:3.4em minmax(0,1fr)}#venc .vrow .va{grid-column:2;justify-content:space-between}}
-@media(max-width:700px){header{position:static!important}.ctgrid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important}.ctile{padding:12px 14px!important}.ctile b{font-size:20px!important}.fpay{position:fixed;left:16px;right:16px;bottom:calc(84px + env(safe-area-inset-bottom,0px));width:auto;z-index:14;box-shadow:0 6px 18px rgba(0,0,0,.3)}#ctdet{padding-bottom:70px}}
+@media(max-width:700px){header{position:static!important}.ctile{padding:12px 14px!important}.ctile b{font-size:20px!important}.fpay{position:fixed;left:16px;right:16px;bottom:calc(84px + env(safe-area-inset-bottom,0px));width:auto;z-index:14;box-shadow:0 6px 18px rgba(0,0,0,.3)}#ctdet{padding-bottom:70px}}
 /* celular: tabelas viram cartões (cada linha um cartão, com o nome da coluna à esquerda); valores com etiqueta quebram a linha em vez de sair da caixa */
 html{overflow-x:clip}
 .kv>span{min-width:0}
@@ -643,6 +643,7 @@ html{overflow-x:clip}
   table.mc td .badge{margin-left:0}
   .tscroll:has(>table.mc){overflow:visible}
 }
+/* Cartões: um mês por linha, fatura abre logo abaixo */.ctgrid{grid-template-columns:1fr!important;gap:10px!important}.ctile{flex-direction:row!important;align-items:center!important;justify-content:space-between;gap:12px!important;width:100%}.ctile .cl,.ctile .cr{display:flex;flex-direction:column;gap:3px;min-width:0}.ctile .cr{align-items:flex-end;text-align:right;flex-shrink:0}.ctile .cr b{margin:0 0 2px!important}.ctile small:last-child{margin-top:0}.ctile.sel{border-radius:var(--r) var(--r) 0 0!important}#ctgrid>#ctdet{margin:-10px 0 0;border-radius:0 0 var(--r) var(--r);border-top:1px solid var(--line)}.ctile{scroll-margin-top:12px}
 </style>
 <!-- VISUAL:FIM -->
 
