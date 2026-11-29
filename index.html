@@ -675,6 +675,38 @@ html{overflow-x:clip}
 </style>
 <!-- VISUAL:FIM -->
 <style>/* altura da faixa azul do topo no Painel (celular) */:root{--faixa:74px;--faixa-top:-22px}@media(max-width:700px){main:has(>#painel:not([hidden])) .itabs button:not([aria-selected=true]){color:#fff}}</style>
+<style>/* FILTRO:INICIO botão "Filtros" em Lançamentos: busca + funil, folha com as opções e etiquetas dos filtros ativos */
+.fbar{display:flex;gap:10px;margin:20px 0 10px}
+.fbar input{flex:1;min-width:0;min-height:46px;border-radius:12px;border:1px solid transparent;background:var(--panel);padding:0 14px;font-size:16px;color:var(--ink)}
+.fbtn{position:relative;display:inline-flex;align-items:center;gap:7px;min-height:46px;padding:0 14px;border-radius:12px;border:1px solid transparent;background:var(--panel);color:var(--sky);font:inherit;font-weight:700;font-size:15px;cursor:pointer;white-space:nowrap}
+.fbtn svg{width:19px;height:19px}
+.fbtn.on{background:#0a6fc2;color:#fff}
+.fbtn i{font-style:normal;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:#fff;color:#0a6fc2;font-size:12px;font-weight:800;line-height:20px;text-align:center}
+.fchips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}.fchips:empty{display:none}
+.fchips button{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:var(--soft);color:var(--ink);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+.fchips button b{font-weight:400;color:var(--mute);font-size:15px;line-height:1}
+.fchips .fcl{background:none;border-color:transparent;color:var(--sky)}
+.fsheet{display:none;position:fixed;inset:0;z-index:40;background:rgba(3,14,28,.6);align-items:flex-end;justify-content:center}
+.fsheet.on{display:flex}
+.fbox{width:100%;max-width:560px;background:var(--panel);border-radius:24px 24px 0 0;padding:10px 20px calc(16px + env(safe-area-inset-bottom,0px));max-height:88vh;overflow:auto;animation:fsup .22s ease-out}
+@keyframes fsup{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
+.fbox .grab{width:42px;height:4px;border-radius:2px;background:var(--line);margin:0 auto 8px}
+.fhd{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px}.fhd h2{margin:0;font-size:19px}
+.fx{width:36px;height:36px;border-radius:50%;border:0;background:var(--soft);color:var(--ink);font-size:15px;cursor:pointer}
+.flb{margin:16px 0 8px;font-size:13px;font-weight:700;color:var(--mute)}
+.fopts{display:flex;flex-wrap:wrap;gap:8px}
+.fopts button{min-height:38px;padding:0 15px;border-radius:999px;border:1px solid var(--line);background:none;color:var(--ink);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.fopts button[aria-pressed=true]{background:#0a6fc2;border-color:#0a6fc2;color:#fff}
+.fsel{width:100%;min-height:46px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:0 12px;font-size:16px}
+.fyr{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:18px 0 4px;cursor:pointer}
+.fyr span{display:flex;flex-direction:column}.fyr b{font-weight:600}.fyr small{color:var(--mute);font-size:13px}
+.fyr input{position:absolute;opacity:0;pointer-events:none}
+.fyr i{flex:none;width:46px;height:28px;border-radius:999px;background:var(--line);position:relative;transition:background .15s}
+.fyr i::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:transform .15s}
+.fyr input:checked+i{background:#0a6fc2}.fyr input:checked+i::after{transform:translateX(18px)}
+.facts{display:grid;grid-template-columns:1fr 2fr;gap:10px;margin-top:20px}.facts .btn{min-height:48px;justify-content:center}
+@media(min-width:701px){.fsheet{align-items:center}.fbox{border-radius:20px}.fbox .grab{display:none}}
+/* FILTRO:FIM */</style>
 <style>/* LISTA:INICIO cor por categoria nas listas e abertura suave (Cartões e Lançamentos) */
 .ctile,#list .dayh[data-day]{background:#1f5a93!important}
 #list .dayh[data-day]{border-top-color:#2b6aa6}
@@ -768,14 +800,19 @@ document.querySelectorAll("#painel .panel.dob").forEach(p=>{
 /* DOBRA:FIM */</script>
 <section id="lancamentos" hidden>
   <h1>Lançamentos</h1>
-  <div class="tools">
-    <input id="q" type="search" placeholder="Buscar descrição ou observação…" aria-label="Buscar">
-    <select id="ft" aria-label="Tipo"><option value="">Todos os tipos</option><option value="r">Só receitas</option><option value="d">Só despesas</option><option value="t">Só transferências</option></select>
-    <select id="fc" aria-label="Categoria"><option value="">Todas as categorias</option></select>
-    <select id="fs" aria-label="Status"><option value="">Pagos e pendentes</option><option value="pago">Só pagos</option><option value="pendente">Só pendentes</option><option value="previsto">Só previstos</option></select>
-    <select id="fk" aria-label="Cartão ou conta"><option value="">Todas as contas e cartões</option></select>
-    <label class="chk" style="font-size:14px!important"><input type="checkbox" id="fy"> Buscar no ano todo</label>
-  </div>
+  <div class="fbar"><input id="q" type="search" placeholder="Buscar descrição ou observação…" aria-label="Buscar"><button type="button" class="fbtn" id="fbtn" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18l-7 8.5V19l-4 2v-7.5z"/></svg>Filtros<i id="fbn" hidden></i></button></div>
+  <div class="fchips" id="fchips"></div>
+  <div class="fsheet" id="fsheet" role="dialog" aria-modal="true" aria-label="Filtrar lançamentos"><div class="fbox"><div class="grab"></div>
+    <div class="fhd"><h2>Filtrar lançamentos</h2><button type="button" class="fx" id="fclose" aria-label="Fechar">✕</button></div>
+    <p class="flb">Tipo</p><div class="fopts" data-for="ft"></div>
+    <select id="ft" hidden aria-label="Tipo"><option value="">Todos</option><option value="r">Receitas</option><option value="d">Despesas</option><option value="t">Transferências</option></select>
+    <p class="flb">Situação</p><div class="fopts" data-for="fs"></div>
+    <select id="fs" hidden aria-label="Situação"><option value="">Todos</option><option value="pago">Pagos</option><option value="pendente">Pendentes</option><option value="previsto">Previstos</option></select>
+    <p class="flb">Categoria</p><select id="fc" class="fsel" aria-label="Categoria"><option value="">Todas as categorias</option></select>
+    <p class="flb">Conta ou cartão</p><select id="fk" class="fsel" aria-label="Conta ou cartão"><option value="">Todas as contas e cartões</option></select>
+    <label class="fyr"><span><b>Buscar no ano todo</b><small>Mostra o ano inteiro, não só o mês escolhido</small></span><input type="checkbox" id="fy"><i></i></label>
+    <div class="facts"><button type="button" class="btn" id="fclear">Limpar</button><button type="button" class="btn pri" id="fok">Ver lançamentos</button></div>
+  </div></div>
   <div class="tsumrow"><p class="tsum" id="tsum"></p><button type="button" class="btn sm" id="dexp" aria-pressed="false">Expandir tudo</button></div>
   <div id="fatbar"></div><div class="list" id="list"></div>
   <div class="tools"><button class="btn" id="imp">Importar ou restaurar</button><button class="btn" id="bkp">Baixar backup</button><button class="btn" id="csv">Baixar CSV</button></div>
@@ -1475,7 +1512,22 @@ $("csv").onclick=()=>{
   const rows=[["Data","Tipo","Descrição","Observação","Categoria","Classificação","Conta","Cartão","Parcela","Status","De","Para","Valor"]].concat(all().sort((a,b)=>a.data.localeCompare(b.data)).map(t=>[t.data,{r:"Receita",d:"Despesa",t:"Transferência"}[t.tipo],t.desc,t.obs,t.cat,t.classe,t.conta,t.cartao,t.parcela,t.status,t.de||"",t.para||"",String(t.valor).replace(".",",")]));
   saveFile(`lancamentos-${todayS}.csv`,"﻿"+rows.map(r=>r.map(c=>`"${String(c??"").replace(/"/g,'""')}"`).join(";")).join("\n"));
 };
-["q","ft","fc","fs","fk","fy"].forEach(id=>$(id).addEventListener("input",renderList));
+["q","ft","fc","fs","fk","fy"].forEach(id=>$(id).addEventListener("input",()=>renderList()));
+/* FILTRO: botão "Filtros" de Lançamentos. Os selects continuam sendo a fonte; as opções em pílula e as etiquetas só mudam o valor deles */
+(function(){const sh=$("fsheet"),ids=["ft","fs","fc","fk","fy"],lb={ft:"Tipo",fs:"Situação",fc:"Categoria",fk:"Conta"};
+const set=(id,v)=>{const e=$(id);if(e.type==="checkbox")e.checked=!!v;else e.value=v;e.dispatchEvent(new Event("input"))};
+const txt=id=>{const e=$(id);return e.options[e.selectedIndex]?e.options[e.selectedIndex].textContent:e.value};
+function pills(){sh.querySelectorAll(".fopts").forEach(d=>{const s=$(d.dataset.for);d.innerHTML=[...s.options].map(o=>`<button type="button" data-v="${esc(o.value)}" aria-pressed="${o.value===s.value}">${esc(o.textContent)}</button>`).join("")})}
+function marca(){const at=ids.filter(id=>id==="fy"?$(id).checked:$(id).value),b=$("fbtn"),n=$("fbn");b.classList.toggle("on",at.length>0);n.hidden=!at.length;n.textContent=at.length;
+  $("fchips").innerHTML=at.length?at.map(id=>`<button type="button" data-rm="${id}">${esc(id==="fy"?"Ano todo":txt(id))}<b aria-hidden="true">✕</b></button>`).join("")+(at.length>1?`<button type="button" class="fcl" data-rm="*">Limpar tudo</button>`:""):"";
+  const m=($("tsum").textContent||"").match(/^(\d+)/);$("fok").textContent=m?`Ver ${m[1]} lançamento${m[1]==="1"?"":"s"}`:"Ver lançamentos";pills()}
+const limpa=()=>{ids.forEach(id=>{const e=$(id);if(e.type==="checkbox")e.checked=false;else e.value=""});renderList()};
+$("fbtn").addEventListener("click",()=>{marca();sh.classList.add("on")});
+const fecha=()=>sh.classList.remove("on");
+sh.addEventListener("click",e=>{if(e.target===sh||e.target.closest("#fclose,#fok")){fecha();return}if(e.target.closest("#fclear")){limpa();return}const p=e.target.closest(".fopts button");if(p)set(p.parentNode.dataset.for,p.dataset.v)});
+$("fchips").addEventListener("click",e=>{const r=e.target.closest("[data-rm]");if(!r)return;if(r.dataset.rm==="*")limpa();else set(r.dataset.rm,"")});
+document.addEventListener("keydown",e=>{if(e.key==="Escape")fecha()});
+const o=renderList;renderList=function(){const r=o.apply(this,arguments);try{marca()}catch(e){}return r}})();
 $("prev").onclick=()=>{const d=new Date(cur.y,cur.m-1,1);cur={y:d.getFullYear(),m:d.getMonth()};render()};
 $("next").onclick=()=>{const d=new Date(cur.y,cur.m+1,1);cur={y:d.getFullYear(),m:d.getMonth()};render()};
 window.addEventListener("hashchange",route);
