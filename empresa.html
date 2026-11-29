@@ -949,7 +949,7 @@ const CATS=[
  ["Ferramentas e softwares","estrutura"],["Domínios e hospedagem","estrutura"],["Contabilidade","estrutura"],["Endereço e custos do CNPJ","estrutura"],["Design e produção","estrutura"],["Cursos e mentorias","estrutura"],["Espaço físico","estrutura"],["Equipamentos","estrutura"],["Tarifas bancárias","estrutura"],["Multas e juros","estrutura"],["Outros","estrutura"],
  ["Retirada do sócio","socios"],["Pró-labore","socios"],["INSS do pró-labore","socios"],["Distribuição de lucros","distrib"],
  ["DAS (pagamento)","das"]];
-const CATG=Object.fromEntries(CATS);
+CATS.sort((x,y)=>x[0].localeCompare(y[0],"pt",{sensitivity:"base"}));/* categorias sempre em ordem alfabética */const CATG=Object.fromEntries(CATS);
 /* retiradas do sócio: tudo o que sai para ele no mês. Até o pró-labore líquido conta como pró-labore; o que passar disso é distribuição de lucros (separado sozinho em socioMes) */
 const RET_CATS=new Set(["Retirada do sócio","Pró-labore","Distribuição de lucros"]);
 const GNAME={venda:"custos da venda",trafego:"tráfego",estrutura:"estrutura fixa",socios:"sócios (pró-labore e INSS)",distrib:"distribuição de lucros",das:"impostos pagos (já previstos no resultado, não soma de novo)"};
@@ -1649,6 +1649,11 @@ async function boot(){if(DEMO){user={id:"demo"};return start()}
 $("aform").addEventListener("submit",async e=>{e.preventDefault();$("aerr").textContent="";const {data,error}=await sb.auth.signInWithPassword({email:$("aem").value.trim(),password:$("apw").value});if(error){$("aerr").textContent="E-mail ou senha incorretos.";return}user=data.user;start()});
 Trava.sair=async()=>{try{if(sb)await sb.auth.signOut()}catch(e){}location.reload()};
 boot();
+</script>
+<script>/* SELTUDO: ao tocar na descrição de um lançamento, já seleciona o texto todo (para trocar sem apagar letra por letra) */
+(()=>{const SEL="#fd,#ddesc,[data-desc]";document.addEventListener("focusin",e=>{const el=e.target;if(!el.matches||!el.matches(SEL)||!el.value)return;
+const tudo=()=>{try{el.setSelectionRange(0,el.value.length)}catch(_){el.select()}};tudo();setTimeout(tudo,0);setTimeout(tudo,80);
+const segura=ev=>ev.preventDefault();el.addEventListener("mouseup",segura,{once:true});el.addEventListener("blur",()=>el.removeEventListener("mouseup",segura),{once:true})})})();
 </script>
 <!-- MENU:INICIO (menu de baixo no celular) -->
 <nav class="bnav" id="bnav" aria-label="Menu"><a href="#painel" data-go="painel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v9H4z"/></svg>Painel</a><a href="#panorama" data-go="panorama"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l5-6 4 4 7-8"/><path d="M15 7h4v4"/></svg>Panorama</a><button type="button" class="bplus" data-click="add" aria-label="Lançar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><a href="#lancamentos" data-go="lancamentos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>Lançamentos</a><button type="button" id="bn-mais" class="bn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg>Mais<i id="bn-n" hidden></i></button></nav>

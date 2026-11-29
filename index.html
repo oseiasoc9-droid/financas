@@ -1065,7 +1065,7 @@ const all=()=>Object.values(months).flat();
 const inMonth=k=>months[k]||[];
 const sum=(a,tp)=>a.filter(t=>t.tipo===tp).reduce((s,t)=>s+(+t.valor||0),0);
 const uniq=(base,extra)=>[...new Set([...base,...extra.filter(Boolean)])];
-const cats=tp=>uniq(tp==="d"?CAT_D:CAT_R,all().filter(t=>t.tipo===tp||(tp==="r"&&/^projeto/i.test(t.cat||""))).map(t=>t.cat));/* projetos: gastos pagos com dinheiro pessoal que serão reembolsados (categoria começando com "Projeto") */const reemb=t=>/^(projeto|reembolso)/i.test(t.cat||"")||t.classe==="Reembolsável";/* visão do painel: tudo, só pessoal ou só projetos */let pvMode=(()=>{try{return localStorage.getItem("financas-pview")||"tudo"}catch(e){return "tudo"}})();const pvf=l=>pvMode==="tudo"?l:l.filter(t=>t.tipo==="t"||(pvMode==="projeto"?reemb(t):!reemb(t)));
+const abc=L=>[...L].sort((x,y)=>String(x).localeCompare(String(y),"pt",{sensitivity:"base"}));/* categorias sempre em ordem alfabética */const cats=tp=>abc(uniq(tp==="d"?CAT_D:CAT_R,all().filter(t=>t.tipo===tp||(tp==="r"&&/^projeto/i.test(t.cat||""))).map(t=>t.cat)));/* projetos: gastos pagos com dinheiro pessoal que serão reembolsados (categoria começando com "Projeto") */const reemb=t=>/^(projeto|reembolso)/i.test(t.cat||"")||t.classe==="Reembolsável";/* visão do painel: tudo, só pessoal ou só projetos */let pvMode=(()=>{try{return localStorage.getItem("financas-pview")||"tudo"}catch(e){return "tudo"}})();const pvf=l=>pvMode==="tudo"?l:l.filter(t=>t.tipo==="t"||(pvMode==="projeto"?reemb(t):!reemb(t)));
 const contaNames=()=>uniq((cfg.contas||[]).map(c=>c.nome),all().flatMap(t=>[t.conta,t.de,t.para]));
 const normCfg=c=>({...clone(DEF_CFG),...(c||{}),kind:undefined,rev:undefined,classes:{...((c&&c.classes)||DEF_CFG.classes)},budgets:{...((c&&c.budgets)||{})},contas:clone((c&&c.contas)||DEF_CONTAS),recs:clone((c&&c.recs)||[]),prevs:clone((c&&c.prevs)||[])});
 
@@ -1364,7 +1364,7 @@ const tideRO=new ResizeObserver(drawTide);tideRO.observe($("tide"));
 /* list */
 function renderFilters(){
   const keep=(id,opts)=>{const el=$(id),v=el.value,first=el.options[0].outerHTML;el.innerHTML=first+opts.map(o=>`<option>${esc(o)}</option>`).join("");el.value=opts.includes(v)?v:""};
-  keep("fc",[...cats("r"),...cats("d")]);
+  keep("fc",abc(uniq(cats("r"),cats("d"))));
   keep("fk",uniq([...contaNames(),...Object.keys(CARDS)],all().map(t=>t.cartao)));
 }
 function renderList(){
@@ -1673,6 +1673,11 @@ $("next").onclick=()=>{const d=new Date(cur.y,cur.m+1,1);cur={y:d.getFullYear(),
 window.addEventListener("hashchange",route);
 render();route();boot();if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
 }
+</script>
+<script>/* SELTUDO: ao tocar na descrição de um lançamento, já seleciona o texto todo (para trocar sem apagar letra por letra) */
+(()=>{const SEL="#fd,#ddesc,[data-desc]";document.addEventListener("focusin",e=>{const el=e.target;if(!el.matches||!el.matches(SEL)||!el.value)return;
+const tudo=()=>{try{el.setSelectionRange(0,el.value.length)}catch(_){el.select()}};tudo();setTimeout(tudo,0);setTimeout(tudo,80);
+const segura=ev=>ev.preventDefault();el.addEventListener("mouseup",segura,{once:true});el.addEventListener("blur",()=>el.removeEventListener("mouseup",segura),{once:true})})})();
 </script>
 <!-- MENU:INICIO (menu de baixo no celular) -->
 <nav class="bnav" id="bnav" aria-label="Menu"><a href="#painel" data-go="painel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11l8-7 8 7v9H4z"/></svg>Painel</a><a href="#lancamentos" data-go="lancamentos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>Lançamentos</a><button type="button" class="bplus" data-click="add" aria-label="Novo lançamento"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><a href="#cartoes" data-go="cartoes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/></svg>Cartões</a><button type="button" id="bn-mais" class="bn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h10"/></svg>Mais<i id="bn-n" hidden></i></button></nav>
