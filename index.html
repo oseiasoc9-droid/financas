@@ -1162,7 +1162,7 @@ $("aforgot").onclick=()=>showAuth("forgot");
 async function logout(){if(Object.keys(dirty).length){toast("Aguarde salvar as alterações e tente de novo",false);return}try{localStorage.removeItem(cacheKey());localStorage.removeItem(lastKey)}catch(e){}await sb.auth.signOut();location.reload()}
 async function boot(){
   if(!/^https:\/\//.test(SB_URL)||!window.supabase){fallback("Modo de teste: sem banco de dados configurado, os dados ficam só neste navegador.");return}
-  recovering=/type=recovery/.test(location.hash+location.search);sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:"implicit"}});
+  recovering=/type=(recovery|invite)/.test(location.hash+location.search);sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:"implicit"}});
   sb.auth.onAuthStateChange((ev,session)=>{
     if(ev==="PASSWORD_RECOVERY"){recovering=true;mode="local-wait";showAuth("newpass");return}
     if(session&&session.user&&!recovering){if(!user||(user.eu||user.id)===session.user.id)setTimeout(()=>start(session.user),0)}

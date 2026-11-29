@@ -1,6 +1,7 @@
 -- Minhas Finanças: login próprio da Tainá e avisos dos bancos no celular.
 -- Como usar: Supabase > SQL Editor > New query, cole este arquivo inteiro e clique em Run. Pode rodar de novo sem problema.
--- Antes, troque EMAIL_DA_TAINA (no passo 6) pelo e-mail do login dela (criado em Authentication > Users > Add user).
+-- Antes, troque EMAIL_DA_TAINA (no passo 6) pelo e-mail do login dela (criado em Authentication > Users > Add user > Send invitation;
+-- o convite abre o app pedindo para ela criar a senha).
 
 -- 1) Quem pode usar os dados de quem. "dono" é o login do Oseias (dono dos documentos); "membro" é outro login com acesso a tudo.
 create table if not exists public.membros (
@@ -55,6 +56,11 @@ revoke all on public.push_vistos, public.app_segredos from anon, authenticated;
 insert into public.app_segredos (nome, valor)
   values ('cron', md5(random()::text || clock_timestamp()::text) || md5(random()::text))
   on conflict (nome) do nothing;
+
+-- permissões (projetos novos do Supabase não dão acesso automático às tabelas novas)
+grant all on public.membros, public.push_inscricoes, public.push_vistos, public.app_segredos, public.docs to service_role;
+grant select on public.membros to authenticated;
+grant select, insert, update, delete on public.push_inscricoes to authenticated;
 
 -- 5) De hora em hora, das 7h às 22h (horário da Bahia), o Supabase chama a função "banco" para ver se chegou gasto novo
 create extension if not exists pg_cron;
