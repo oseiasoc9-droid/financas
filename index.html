@@ -1237,9 +1237,10 @@ function renderList(){
     const none=!all().length;
     $("list").innerHTML=`<div class="empty">${none?"Você ainda não tem lançamentos.":"Nada encontrado com esses filtros."}<br>${none?`<button class="btn pri" data-act="imp">Importar minha planilha</button><button class="btn" data-act="new">Lançar manualmente</button>`:""}</div>`;return}
   let html="",lastD="",nA=0;
-  const openD=d=>diasAll||!!q||diasOpen.has(d);$("dexp").textContent=diasAll?"Recolher tudo":"Expandir tudo";$("dexp").setAttribute("aria-pressed",diasAll);$("dexp").hidden=!!q;for(const t of a.slice(0,600)){const hid=openD(t.data)?"":" dhide";
-    if(t.data!==lastD){lastD=t.data;const dd=a.filter(x=>x.data===t.data);
+  const openD=d=>diasAll||!!q||diasOpen.has(d);$("dexp").textContent=diasAll?"Recolher tudo":"Expandir tudo";$("dexp").setAttribute("aria-pressed",diasAll);$("dexp").hidden=!!q;const porDia={};for(const x of a)(porDia[x.data]=porDia[x.data]||[]).push(x);for(const t of a){const hid=openD(t.data)?"":" dhide";
+    if(t.data!==lastD){lastD=t.data;const dd=porDia[t.data];
       html+=`<div class="dayh${hid?"":" open"}" data-day="${t.data}" role="button" tabindex="0" aria-expanded="${!hid}"><span><i class="chev">▸</i>${new Date(t.data+"T12:00").toLocaleDateString("pt-BR",{weekday:"long",day:"numeric",month:"long"})}<small class="dn">${dd.length} ${dd.length===1?"lançamento":"lançamentos"}</small></span><span>${brl.format(dd.reduce((s,x)=>s+val(x),0))}</span></div>`}
+    if(hid)continue;
     if(t.tipo==="t"){
       html+=`<div class="row st-tr${hid}${hid?"":" dop"}${!hid&&t.data===diaAnim?` lsabre" style="--n:${nA++}`:""}"><span class="ic" style="--ic:${catCor(t)}">${catIc(t)}</span><span class="t"><b>${esc(t.de)} → ${esc(t.para)}</b><small>${esc(["Transferência",t.obs].filter(Boolean).join(" · "))}</small></span><span class="val">${brl.format(+t.valor||0)}</span><span class="acts"><button class="mini" data-edit="${esc(t.id)}" aria-label="Editar">✎</button><button class="mini" data-del="${esc(t.id)}" aria-label="Excluir">✕</button></span></div>`;continue}
     const v=val(t),meta=[t.obs,t.cat,t.classe,t.cartao?"CARDCHIP":t.conta,t.recId?"conta fixa":"",t.prev?`previsão · gasto ${brl.format(+t.gasto||0)} de ${brl.format(+t.plan||0)}`:"",t.semPrev?"não abate previsão":""].filter(Boolean).map(x=>x==="CARDCHIP"?cardChip(t.cartao)+esc(`${t.parcela?" "+t.parcela:""}${t.status==="pago"&&t.conta?" · pago com "+t.conta:""}`):esc(x)).join(" · ");
