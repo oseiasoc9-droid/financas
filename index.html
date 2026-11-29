@@ -339,6 +339,9 @@ return api})();
 #banco label{display:block;font-size:14px;color:var(--mute);margin:10px 0 4px}
 #banco .bk-c select[data-de]{flex:0 1 150px}
 #banco .bk-av{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0 4px}
+#banco .bk-par{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0 10px}
+#banco .bk-par .bk-m{margin:0 0 8px}
+#banco a.bk-lk{display:inline-flex;align-items:center;gap:6px;background:#0a6fc2;border:1px solid #0a6fc2;color:#fff;font-weight:600;border-radius:10px;padding:7px 12px;text-decoration:none}
 #bk-lem{position:fixed;inset:0;z-index:950;background:rgba(3,14,28,.6);display:flex;align-items:center;justify-content:center;padding:20px}
 #bk-lem[hidden]{display:none}
 #bk-lem .bk-lb{width:100%;max-width:360px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:18px;padding:22px 20px 18px;text-align:center;animation:bkLem .22s ease-out}
@@ -384,6 +387,16 @@ const ck=()=>"financas-banco-"+(demo()?"demo":eu());
 const itemDaConta=acc=>{const c=(dados&&dados.contas||[]).find(c=>c.id===acc);return c?c.item:""};
 const meu=acc=>!membro()||((doc&&doc.itemDe)||{})[itemDaConta(acc)]===eu();
 const meusItens=()=>membro()?doc.itens.filter(i=>(doc.itemDe||{})[i]===eu()):doc.itens;
+/* banco sem movimento novo há mais de 2 dias (o Meu Pluggy às vezes demora a buscar; o botão "Atualizar" do site dele resolve).
+   Mostra só os bancos deste lado e de quem entrou; banco sem nenhum movimento nos últimos 90 dias fica de fora */
+function parados(){if(!dados||!doc)return[];const h=hoje(),lim=somaD(h,-2),M=new Set(demo()?(dados.contas||[]).map(c=>c.item):meusItens()),G={};
+  for(const c of dados.contas||[]){const k=doc.contas[c.id];if(M.has(c.item)&&k&&k.lado===P.lado)(G[c.item]=G[c.item]||[]).push(c)}
+  const out=[];for(const it in G){const ids=new Set(G[it].map(c=>c.id));let u="";
+    for(const t of dados.txs||[])if(ids.has(t.acc)&&t.data&&t.data<=h&&t.data>u)u=t.data;
+    if(u&&u<lim)out.push({nome:[...new Set(G[it].map(c=>{const a=doc.contas[c.id].alvo||"";return a?a.slice(a.indexOf(":")+1):(c.nome||"banco")}))].join(", "),u})}
+  return out.sort((a,b)=>a.u.localeCompare(b.u))}
+function ultimoMov(item){let u="";const h=hoje(),ids=new Set((dados&&dados.contas||[]).filter(c=>c.item===item).map(c=>c.id));
+  for(const t of dados&&dados.txs||[])if(ids.has(t.acc)&&t.data&&t.data<=h&&t.data>u)u=t.data;return u}
 let membros=[];
 
 /* ---------- documento compartilhado (sempre lê o rev e grava com .eq("rev")) ---------- */
@@ -560,6 +573,7 @@ function desenha(){if(!el||el.hidden||!doc){conta();return}
     <div class="bk-sheet"${menu?"":" hidden"} role="dialog" aria-modal="true" aria-label="Opções dos bancos"><div class="bk-sbox"><div class="bk-grab"></div><div class="bk-shd"><h3>Bancos</h3><button class="bk-sx" data-smx aria-label="Fechar">✕</button></div>
       <div class="bk-sop">${tabs.map(([k,l])=>`<button data-aba="${k}" aria-pressed="${aba===k}"><span>${l}</span></button>`).join("")}<button data-buscar ${buscando?"disabled":""}><span>Buscar agora<br><small>Traz de novo o que o banco mandou</small></span></button></div></div></div>`;
   if(aba==="fila"){
+    {const pd=buscando?[]:parados();if(pd.length)h+=`<div class="bk-par"><p class="bk-m"><span class="bk-b pend" style="margin:0 6px 0 0">sem novidade</span>${pd.length>1?"Estes bancos não mandam":"Este banco não manda"} nada novo há mais de 2 dias: ${pd.map(x=>`<b>${esc(x.nome)}</b> (último em ${br(x.u)})`).join(", ")}. Se você usou, toque em <b>Atualizar</b> no banco, no Meu Pluggy, e depois volte aqui em <b>Buscar agora</b>.</p><a class="bk-lk" href="https://meu.pluggy.ai/connections" target="_blank" rel="noopener">Atualizar no Meu Pluggy ↗</a></div>`}
     if(semAlvo.length)h+=`<p class="bk-m"><span class="bk-b pend" style="margin:0 6px 0 0">atenção</span>${semAlvo.length>1?semAlvo.length+" contas do banco ainda não estão ligadas":"Uma conta do banco ainda não está ligada"} a uma conta do app. Veja em Conexões.</p>`;
     if(avisoSt==="nao"&&pushOk()&&!demo())h+=`<div class="bk-av"><span class="bk-m" style="margin:0">Quer saber no celular quando chegar gasto novo?</span><button data-avl>Ligar avisos</button></div>`;
     if(membro()&&!meusItens().length)h+=`<p class="bk-m">Nenhum banco foi marcado como seu ainda. Quem cuida das conexões marca em <b>Bancos › Conexões › De quem é</b>.</p>`;
@@ -582,7 +596,7 @@ function desenha(){if(!el||el.hidden||!doc){conta();return}
       <label for="bk-ini">Trazer lançamentos a partir de</label><input type="date" id="bk-ini" value="${esc(doc.inicio)}">
       <div style="margin-top:10px"><button class="pri" data-salvar>Salvar e buscar</button></div>`;
     const deOp=membros.length&&!membro()?[["","Seu"],...membros.map(m=>[m.membro,m.nome||"Outro login"])]:null;
-    if(dados&&dados.conexoes&&dados.conexoes.length)h+=`<div class="bk-sec">Situação</div>${deOp?`<p class="bk-m">“De quem é”: o outro login só vê e só recebe aviso dos bancos marcados com o nome dele. Você vê e recebe todos.</p>`:""}`+dados.conexoes.map(c=>`<div class="bk-c"><span>${esc(c.banco||c.id)}<small style="display:block;color:var(--mute)">${c.atualizado?"atualizado em "+esc(new Date(c.atualizado).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})):""}${c.erro?" · "+esc(c.erro):""}</small></span>${deOp?`<select data-de="${esc(c.id)}" aria-label="De quem é">${opts(deOp,(doc.itemDe||{})[c.id]||"")}</select>`:""}<span class="bk-b ${/UPDATED|UPDATING/.test(c.status)?"ok":"pend"}">${/UPDATED/.test(c.status)?"em dia":/UPDATING/.test(c.status)?"atualizando":"precisa reconectar"}</span></div>`).join("");
+    if(dados&&dados.conexoes&&dados.conexoes.length)h+=`<div class="bk-sec">Situação</div>${deOp?`<p class="bk-m">“De quem é”: o outro login só vê e só recebe aviso dos bancos marcados com o nome dele. Você vê e recebe todos.</p>`:""}`+dados.conexoes.map(c=>`<div class="bk-c"><span>${esc(c.banco||c.id)}<small style="display:block;color:var(--mute)">${(u=>u?"último movimento em "+br(u):"")(ultimoMov(c.id))}${c.erro?" · "+esc(c.erro):""}</small></span>${deOp?`<select data-de="${esc(c.id)}" aria-label="De quem é">${opts(deOp,(doc.itemDe||{})[c.id]||"")}</select>`:""}<span class="bk-b ${/UPDATED|UPDATING/.test(c.status)?"ok":"pend"}">${/UPDATED/.test(c.status)?"em dia":/UPDATING/.test(c.status)?"atualizando":"precisa reconectar"}</span></div>`).join("");
     if(cs.length){h+=`<div class="bk-sec">Onde cada conta entra</div><p class="bk-m">Escolha se a conta é do Pessoal ou da Empresa e qual conta ou cartão do app ela representa. A conta do outro lado é escolhida na outra página.</p>`;
       const saldo=Object.fromEntries((dados&&dados.contas||[]).map(c=>[c.id,c.saldo]));
       for(const [id,c] of cs){h+=`<div class="bk-c"><span>${nomeConta(c)}<small style="display:block;color:var(--mute)">${c.tipo==="CREDIT"?"cartão de crédito":"conta"}${saldo[id]!=null?" · saldo no banco "+brl(c.tipo==="CREDIT"?Math.abs(saldo[id]):saldo[id]):""}</small></span>
