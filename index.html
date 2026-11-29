@@ -1111,8 +1111,9 @@ const CX_EMO=[[/viage|ferias|passeio|praia/,"✈️","#cfe6fb"],[/natal/,"🎄",
 const cxEmo=c=>{const n=semAcento(c.nome||"");return CX_EMO.find(([r])=>r.test(n))||[null,"🐷","#fde2e4"]};
 const cxIc=c=>{const f=cxImg(c);if(f)return {ic:`<img src="${f}" alt="" loading="lazy">`,im:true};const [,e,cor]=cxEmo(c);return {ic:`<span class="emo">${e}</span>`,im:true,cor:[cor,"#000"]}};
 /* conta de cada um (ex.: MP Oseias, MP Tainá): avatar em círculo branco (pasta cx/), achado pelo nome */
-const CT_AV=[["oseias","oseias"],["taina","taina"]];
-const ctIc=c=>{const n=semAcento(c.nome||""),a=CT_AV.find(([k])=>n.includes(k)),f=c.icone||(a?`cx/${a[1]}.webp`:"");return f?{ic:`<img src="${f}" alt="" loading="lazy">`,im:true}:{ic:VIC.conta}};
+/* AV_V: troque o número quando trocar as imagens, para o celular buscar a nova na hora */
+const CT_AV=[["oseias","oseias"],["taina","taina"]],AV_V=3;
+const ctIc=c=>{const n=semAcento(c.nome||""),a=CT_AV.find(([k])=>n.includes(k)),f=c.icone||(a?`cx/${a[1]}.webp?v=${AV_V}`:"");return f?{ic:`<img src="${f}" alt="" loading="lazy">`,im:true}:{ic:VIC.conta}};
 const cxImg=c=>{if(c.icone)return c.icone;const n=semAcento(c.nome||"");const f=CX_IMG.find(([k])=>n.includes(k));return f?`cx/${f[1]}.webp`:""};
 const semAcento=s=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
 function caixinhaDoBanco(conta,desc){const d=semAcento(desc);if(!/(dinheiro (reservado|retirado|guardado|resgatado)|aplicacao|resgate|caixinha|cofrinho)/.test(d))return null;
