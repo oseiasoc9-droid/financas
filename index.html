@@ -295,7 +295,25 @@ return api})();
 #banco .bk-m{color:var(--mute);font-size:14px;margin:6px 0 12px}
 #banco .bk-tabs{display:flex;gap:6px;margin:8px 0 12px;flex-wrap:wrap}
 #banco button{font:inherit;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:10px;padding:7px 12px;cursor:pointer}
-#banco button.pri{background:var(--sky);border-color:var(--sky);color:#06213b;font-weight:600}
+#banco button.pri{background:#0a6fc2;border-color:#0a6fc2;color:#fff;font-weight:600}
+/* as opções da janela (Para confirmar, Já lançados, Conexões, Buscar agora) ficam no botão de filtro, numa folha que sobe de baixo */
+#banco .bk-fb{display:flex;align-items:center;gap:10px;margin:8px 0 12px}
+#banco button.bk-fbtn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border-radius:12px;border:1px solid transparent;background:var(--bg);color:var(--sky);font-weight:700}
+#banco .bk-fbtn svg{width:19px;height:19px;flex:none}
+#banco .bk-fbtn i{font-style:normal;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:#0a6fc2;color:#fff;font-size:12px;font-weight:800;line-height:20px;text-align:center}
+#banco .bk-sheet{position:fixed;inset:0;z-index:960;background:rgba(3,14,28,.6);display:flex;align-items:flex-end;justify-content:center}
+#banco .bk-sheet[hidden]{display:none}
+#banco .bk-sbox{width:100%;max-width:560px;background:var(--panel);border-radius:24px 24px 0 0;padding:10px 20px calc(18px + env(safe-area-inset-bottom,0px));animation:bkSup .22s ease-out}
+@keyframes bkSup{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
+#banco .bk-grab{width:42px;height:4px;border-radius:2px;background:var(--line);margin:0 auto 8px}
+#banco .bk-shd{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+#banco .bk-shd h3{margin:0;font-size:19px}
+#banco button.bk-sx{width:36px;height:36px;border-radius:50%;border:0;background:var(--bg);padding:0;font-size:15px}
+#banco .bk-sop{display:flex;flex-direction:column;gap:8px}
+#banco .bk-sop button{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:50px;padding:0 16px;border-radius:14px;text-align:left;font-weight:600}
+#banco .bk-sop button[aria-pressed=true]{background:#0a6fc2;border-color:#0a6fc2;color:#fff}
+#banco .bk-sop small{font-weight:400;font-size:13px;opacity:.8}
+@media(min-width:701px){#banco .bk-sheet{align-items:center}#banco .bk-sbox{border-radius:20px}#banco .bk-grab{display:none}}
 #banco button[aria-pressed=true]{border-color:var(--sky);color:var(--sky)}
 #banco button:disabled{opacity:.5;cursor:default}
 #banco .bk-x{border:0;font-size:22px;padding:2px 8px;line-height:1}
@@ -347,7 +365,7 @@ return api})();
    push_inscricoes e a função "banco" avisa de hora em hora (o membro só recebe os bancos dele). */
 window.Banco=(()=>{
 const KEY="banco",ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
-let tAt=0,P=null,doc=null,rev=0,dados=null,sug={},el=null,buscando=false,aba="fila",erro="",iaOk=true,pedindoIA=false;
+let menu=false,tAt=0,P=null,doc=null,rev=0,dados=null,sug={},el=null,buscando=false,aba="fila",erro="",iaOk=true,pedindoIA=false;
 const clone=o=>JSON.parse(JSON.stringify(o));
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const brl=v=>(+v||0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
@@ -517,16 +535,16 @@ async function carregaMembros(){if(demo()||membro())return;try{const r=await P.s
 
 /* ---------- tela ---------- */
 function ui(){if(el)return el;el=document.createElement("div");el.id="banco";el.hidden=true;el.setAttribute("role","dialog");el.setAttribute("aria-modal","true");el.setAttribute("aria-label","Bancos");document.body.appendChild(el);
-  el.addEventListener("click",e=>{if(e.target===el)return fecha();const b=e.target.closest("button");if(!b)return;const a=b.dataset;
-    if(a.x!==undefined)fecha();else if(a.aba){aba=a.aba;desenha()}else if(a.ok)lancar([a.ok]);else if(a.fp)essaFatura(a.fp);else if(a.ign)ignorar([a.ign]);
+  el.addEventListener("click",e=>{if(e.target===el)return fecha();if(e.target.classList&&e.target.classList.contains("bk-sheet")){menu=false;return desenha()}const b=e.target.closest("button");if(!b)return;const a=b.dataset;
+    if(a.x!==undefined)fecha();else if(a.menu!==undefined){menu=true;desenha()}else if(a.smx!==undefined){menu=false;desenha()}else if(a.aba){aba=a.aba;menu=false;desenha()}else if(a.ok)lancar([a.ok]);else if(a.fp)essaFatura(a.fp);else if(a.ign)ignorar([a.ign]);
     else if(a.todos!==undefined){const ids=fila().out.filter(x=>!x.fat&&(el.querySelector(`[data-it="${CSS.escape(x.t.id)}"] [data-cat]`)||{}).value).map(x=>x.t.id);if(ids.length)lancar(ids);else aviso("Nenhum lançamento com categoria escolhida.")}
-    else if(a.buscar!==undefined)buscar(true);else if(a.salvar!==undefined)salvaConfig();else if(a.avl!==undefined)ligaAvisos();else if(a.avd!==undefined)desligaAvisos();else if(a.avt!==undefined)testaAvisos();else if(a.desf){desfaz(a.desf)}});
+    else if(a.buscar!==undefined){menu=false;buscar(true)}else if(a.salvar!==undefined)salvaConfig();else if(a.avl!==undefined)ligaAvisos();else if(a.avd!==undefined)desligaAvisos();else if(a.avt!==undefined)testaAvisos();else if(a.desf){desfaz(a.desf)}});
   el.addEventListener("change",async e=>{const s=e.target;
     if(s.dataset.de){const it=s.dataset.de;try{await muda(b=>{b.itemDe=b.itemDe||{};if(s.value)b.itemDe[it]=s.value;else delete b.itemDe[it]});aviso("Salvo")}catch(err){aviso(err.message)}desenha();return}
     if(s.dataset.lado||s.dataset.alvo){const id=s.dataset.lado||s.dataset.alvo;
     try{await muda(b=>{const c=b.contas[id];if(!c)return;if(s.dataset.lado){if(c.lado!==s.value){c.lado=s.value;c.alvo=""}}else c.alvo=s.value});await confere()}catch(err){aviso(err.message)}desenha();pedeIA()}});
   addEventListener("keydown",e=>{if(e.key==="Escape"&&el&&!el.hidden)fecha()});return el}
-function fecha(){if(el)el.hidden=true;conta()}
+function fecha(){menu=false;if(el)el.hidden=true;conta()}
 async function desfaz(id){try{await muda(b=>{delete b.feito[id]})}catch(e){aviso(e.message)}desenha()}
 async function salvaConfig(){const t=el.querySelector("#bk-itens").value,ini=el.querySelector("#bk-ini").value;
   const itens=[...new Set(t.split(/[\s,;]+/).map(s=>s.trim()).filter(s=>/^[0-9a-f-]{20,40}$/i.test(s)))];
@@ -538,7 +556,9 @@ function desenha(){if(!el||el.hidden||!doc){conta();return}
   let h=`<div class="bk-box"><div class="bk-top"><h2>Bancos</h2><button class="bk-x" data-x aria-label="Fechar">×</button></div>
     <p class="bk-m">${demo()?"Modo demonstração: dados de exemplo, nada é gravado no banco de dados.<br>":""}${buscando?"Buscando no banco…":dados?`Última busca: ${new Date(dados.ts).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}. O Meu Pluggy atualiza os bancos uma vez por dia.`:"Ainda não busquei nada."}</p>
     ${erro?`<p class="bk-e">${esc(erro)}</p>`:""}${dados&&dados.erros&&dados.erros.length?`<p class="bk-e">${dados.erros.every(e=>/\b5\d\d\b/.test(e))?`O Pluggy, o serviço que traz os bancos, está com problema agora (${dados.erros.length>1?dados.erros.length+" conexões":"uma conexão"} sem resposta). Não precisa reconectar: o app mostra o que veio na última busca e tenta de novo sozinho quando você abrir esta janela depois de 15 minutos.`:`Algumas conexões falharam: ${esc(dados.erros.join(" · "))}. Se pedir, reconecte o banco no Meu Pluggy.`}</p>`:""}
-    <div class="bk-tabs">${tabs.map(([k,l])=>`<button data-aba="${k}" aria-pressed="${aba===k}">${l}</button>`).join("")}<button data-buscar ${buscando?"disabled":""}>Buscar agora</button></div>`;
+    <div class="bk-fb"><button class="bk-fbtn" data-menu aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></svg>${{fila:"Para confirmar",feitos:"Já lançados",conf:"Conexões"}[aba]}${aba==="fila"&&out.length?`<i>${out.length}</i>`:""}</button></div>
+    <div class="bk-sheet"${menu?"":" hidden"} role="dialog" aria-modal="true" aria-label="Opções dos bancos"><div class="bk-sbox"><div class="bk-grab"></div><div class="bk-shd"><h3>Bancos</h3><button class="bk-sx" data-smx aria-label="Fechar">✕</button></div>
+      <div class="bk-sop">${tabs.map(([k,l])=>`<button data-aba="${k}" aria-pressed="${aba===k}"><span>${l}</span></button>`).join("")}<button data-buscar ${buscando?"disabled":""}><span>Buscar agora<br><small>Traz de novo o que o banco mandou</small></span></button></div></div></div>`;
   if(aba==="fila"){
     if(semAlvo.length)h+=`<p class="bk-m"><span class="bk-b pend" style="margin:0 6px 0 0">atenção</span>${semAlvo.length>1?semAlvo.length+" contas do banco ainda não estão ligadas":"Uma conta do banco ainda não está ligada"} a uma conta do app. Veja em Conexões.</p>`;
     if(avisoSt==="nao"&&pushOk()&&!demo())h+=`<div class="bk-av"><span class="bk-m" style="margin:0">Quer saber no celular quando chegar gasto novo?</span><button data-avl>Ligar avisos</button></div>`;
