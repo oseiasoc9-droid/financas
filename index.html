@@ -688,6 +688,8 @@ html{overflow-x:clip}
 .fchips .fcl{background:none;border-color:transparent;color:var(--sky)}
 .fsheet{display:none;position:fixed;inset:0;z-index:40;background:rgba(3,14,28,.6);align-items:flex-end;justify-content:center}
 .fsheet.on{display:flex}
+.fsheet{overscroll-behavior:contain;touch-action:none}.fbox{overscroll-behavior:contain;touch-action:pan-y;-webkit-overflow-scrolling:touch}
+html.fprende,html.fprende body{overflow:hidden!important}
 .fbox{width:100%;max-width:560px;background:var(--panel);border-radius:24px 24px 0 0;padding:10px 20px calc(16px + env(safe-area-inset-bottom,0px));max-height:88vh;overflow:auto;animation:fsup .22s ease-out}
 @keyframes fsup{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
 .fbox .grab{width:42px;height:4px;border-radius:2px;background:var(--line);margin:0 auto 8px}
@@ -1523,8 +1525,8 @@ function marca(){const at=ids.filter(id=>id==="fy"?$(id).checked:$(id).value),b=
   $("fchips").innerHTML=at.length?at.map(id=>`<button type="button" data-rm="${id}">${esc(id==="fy"?"Ano todo":txt(id))}<b aria-hidden="true">✕</b></button>`).join("")+(at.length>1?`<button type="button" class="fcl" data-rm="*">Limpar tudo</button>`:""):"";
   const m=($("tsum").textContent||"").match(/^(\d+)/);$("fok").textContent=m?`Ver ${m[1]} lançamento${m[1]==="1"?"":"s"}`:"Ver lançamentos";pills()}
 const limpa=()=>{ids.forEach(id=>{const e=$(id);if(e.type==="checkbox")e.checked=false;else e.value=""});renderList()};
-$("fbtn").addEventListener("click",()=>{marca();sh.classList.add("on")});
-const fecha=()=>sh.classList.remove("on");
+$("fbtn").addEventListener("click",()=>{marca();sh.classList.add("on");document.documentElement.classList.add("fprende")});
+const fecha=()=>{sh.classList.remove("on");document.documentElement.classList.remove("fprende")};
 sh.addEventListener("click",e=>{if(e.target===sh||e.target.closest("#fclose,#fok")){fecha();return}if(e.target.closest("#fclear")){limpa();return}const p=e.target.closest(".fopts button");if(p)set(p.parentNode.dataset.for,p.dataset.v)});
 $("fchips").addEventListener("click",e=>{const r=e.target.closest("[data-rm]");if(!r)return;if(r.dataset.rm==="*")limpa();else set(r.dataset.rm,"")});
 document.addEventListener("keydown",e=>{if(e.key==="Escape")fecha()});
