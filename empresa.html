@@ -464,9 +464,9 @@ function fila(){
   const ex=P.existentes(),usados=new Set(Object.entries(doc.feito).filter(([id,f])=>!f.p||vivos.has(id)).map(([,f])=>f.t).filter(Boolean)),esp=espelhos();
   for(const t of dados.txs||[]){const c=doc.contas[t.acc];if(!c||c.lado!==P.lado||!c.alvo||doc.feito[t.id]||esp.has(t.id)||!meu(t.acc))continue;
     const cred=c.tipo==="CREDIT",pend=t.st==="PENDING";
-    /* conta: espera o banco confirmar (a pendente pode mudar de código). Cartão: a compra fica pendente por dias, então já aparece;
-       quando o banco troca pela definitiva, ela liga sozinha com o que foi lançado (mesmo cartão e valor) e não duplica */
-    if(pend&&!cred)continue;
+    /* espera o banco confirmar: a pendente pode mudar de código, e no cartão o banco manda as parcelas futuras como pendentes.
+       (Em 29/11/2026 as pendentes do cartão chegaram a aparecer; o que foi lançado ou ignorado nesse tempo ficou com p:1 e liga com a definitiva) */
+    if(pend)continue;
     const data=t.compra||t.data;if(!data||data<doc.inicio)continue;
     const saida=cred?+t.valor>0:+t.valor<0,valor=Math.round(Math.abs(+t.valor||0)*100)/100;if(valor<0.01)continue;
     if(cred&&!saida)continue;/* no cartão, valor negativo é pagamento da fatura ou estorno */
