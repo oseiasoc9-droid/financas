@@ -319,6 +319,20 @@ return api})();
 #banco .bk-c select{flex:0 1 200px}
 #banco .bk-e{color:var(--pink);font-size:14px}
 #banco label{display:block;font-size:14px;color:var(--mute);margin:10px 0 4px}
+#banco .bk-c select[data-de]{flex:0 1 150px}
+#banco .bk-av{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:6px 0 4px}
+#bk-lem{position:fixed;inset:0;z-index:950;background:rgba(3,14,28,.6);display:flex;align-items:center;justify-content:center;padding:20px}
+#bk-lem[hidden]{display:none}
+#bk-lem .bk-lb{width:100%;max-width:360px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:18px;padding:22px 20px 18px;text-align:center;animation:bkLem .22s ease-out}
+@keyframes bkLem{from{opacity:0;transform:translateY(14px) scale(.97)}to{opacity:1;transform:none}}
+#bk-lem .bk-li{width:52px;height:52px;border-radius:50%;margin:0 auto 10px;display:flex;align-items:center;justify-content:center;background:rgba(10,111,194,.16);color:var(--sky)}
+#bk-lem h3{margin:0 0 6px;font-size:20px;font-weight:600}
+#bk-lem p{margin:0 0 16px;color:var(--mute);font-size:15px;line-height:1.4}
+#bk-lem .bk-lv{display:flex;flex-direction:column;gap:6px;text-align:left;margin:0 0 16px;font-size:14px}
+#bk-lem .bk-lv div{display:flex;justify-content:space-between;gap:10px;border-top:1px solid var(--line);padding-top:6px}
+#bk-lem .bk-lv span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#bk-lem button{display:block;width:100%;font:inherit;border-radius:12px;padding:11px;cursor:pointer;border:1px solid var(--line);background:transparent;color:var(--ink);margin-top:8px}
+#bk-lem button.pri{background:#0a6fc2;border-color:#0a6fc2;color:#fff;font-weight:600}
 @media (max-width:520px){#banco{padding:0}#banco .bk-box{border-radius:0;min-height:100%;border:0}}
 </style>
 <script>
@@ -326,7 +340,11 @@ return api})();
    Nada entra no app sem a pessoa tocar em Lançar. A página informa os dados com Banco.iniciar({...}) depois do login.
    Documento "banco" na tabela docs (compartilhado entre Pessoal e Empresa):
    {inicio, itens:[Item IDs], contas:{idDaConta:{lado:"p"|"e"|"x", alvo:"conta:Nome"|"card:Nome", nome, tipo, banco, num}},
-    feito:{idDaTransação:{s:"l" lançado|"i" ignorado|"d" já estava no app, t:id do lançamento, d:data}}, apr:{p:{loja:cat}, e:{loja:cat}}} */
+    feito:{idDaTransação:{s:"l" lançado|"i" ignorado|"d" já estava no app, t:id do lançamento, d:data}}, apr:{p:{loja:cat}, e:{loja:cat}},
+    itemDe:{ItemID: id do login do membro}} (sem itemDe = do dono).
+   Login próprio de membro (ex.: a Tainá, tabela "membros" do Supabase): usa os dados do dono (P.user().id = dono, .eu = quem entrou)
+   e a caixa mostra só os bancos marcados como dele em Conexões ("De quem é"). Avisos no celular: o aparelho se inscreve em
+   push_inscricoes e a função "banco" avisa de hora em hora (o membro só recebe os bancos dele). */
 window.Banco=(()=>{
 const KEY="banco",ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 let tAt=0,P=null,doc=null,rev=0,dados=null,sug={},el=null,buscando=false,aba="fila",erro="",iaOk=true,pedindoIA=false;
@@ -342,7 +360,13 @@ const loja=t=>nrm(t.loja||t.desc).split(" ").filter(w=>w.length>2&&!/\d/.test(w)
 const ehFatura=t=>/pagamento.{0,12}fatura|pgto.{0,6}fat|fatura.{0,10}cart|pag fat/i.test(t.desc+" "+t.raw);
 const vazio=()=>({kind:"banco",inicio:hoje().slice(0,8)+"01",itens:[],contas:{},feito:{},apr:{p:{},e:{}}});
 const demo=()=>!P.sb();
-const ck=()=>"financas-banco-"+(demo()?"demo":(P.user()||{}).id);
+const eu=()=>{const u=P&&P.user()||{};return u.eu||u.id},membro=()=>!demo()&&eu()!==(P.user()||{}).id;
+const ck=()=>"financas-banco-"+(demo()?"demo":eu());
+/* de quem é cada conta do banco: pelo Item ID (conexão) que trouxe a conta */
+const itemDaConta=acc=>{const c=(dados&&dados.contas||[]).find(c=>c.id===acc);return c?c.item:""};
+const meu=acc=>!membro()||((doc&&doc.itemDe)||{})[itemDaConta(acc)]===eu();
+const meusItens=()=>membro()?doc.itens.filter(i=>(doc.itemDe||{})[i]===eu()):doc.itens;
+let membros=[];
 
 /* ---------- documento compartilhado (sempre lê o rev e grava com .eq("rev")) ---------- */
 async function ler(){
@@ -373,12 +397,12 @@ async function buscar(forcar){
   if(buscando||!P)return;if(!doc)await ler();
   /* se a última busca teve conexão com erro, tenta de novo depois de 15 minutos (sem erro, 3 horas) */
   if(!forcar&&dados&&Date.now()-dados.ts<((dados.erros||[]).length?15*60e3:3*3600e3))return;
-  if(!demo()&&!doc.itens.length){erro="";return}
+  if(!demo()&&!meusItens().length){erro="";return}
   buscando=true;erro="";desenha();
   try{let r;
     if(demo())r=exemplo();
     else{const desde=doc.inicio<somaD(hoje(),-90)?somaD(hoje(),-90):doc.inicio;
-      const x=await Promise.race([P.sb().functions.invoke("banco",{body:{acao:"buscar",itens:doc.itens,desde}}),new Promise(ok=>setTimeout(()=>ok({error:{tempo:1}}),60000))]);
+      const x=await Promise.race([P.sb().functions.invoke("banco",{body:{acao:"buscar",itens:meusItens(),desde}}),new Promise(ok=>setTimeout(()=>ok({error:{tempo:1}}),60000))]);
       if(x.error){const st=x.error.context&&x.error.context.status;let msg="";try{msg=(await x.error.context.json()).erro||""}catch(e){}
         throw new Error(x.error.tempo?"O banco demorou para responder. Tente de novo daqui a pouco.":st===404?"A função “banco” ainda não foi publicada no Supabase.":st===503?"Faltam as chaves do Pluggy nos segredos do Supabase.":st===403?"Esta conta não está liberada no segredo BANCO_USUARIOS do Supabase.":msg||"Não consegui falar com o Pluggy.")}
       r=x.data}
@@ -403,7 +427,7 @@ function espelhos(){const s=new Set(),T=dados&&dados.txs||[];
 function fila(){
   const out=[],dup=[];if(!dados||!doc)return {out,dup};
   const ex=P.existentes(),usados=new Set(Object.values(doc.feito).map(f=>f.t).filter(Boolean)),esp=espelhos();
-  for(const t of dados.txs||[]){const c=doc.contas[t.acc];if(!c||c.lado!==P.lado||!c.alvo||doc.feito[t.id]||esp.has(t.id))continue;
+  for(const t of dados.txs||[]){const c=doc.contas[t.acc];if(!c||c.lado!==P.lado||!c.alvo||doc.feito[t.id]||esp.has(t.id)||!meu(t.acc))continue;
     if(t.st==="PENDING")continue;/* espera o banco confirmar: a transação pendente pode mudar de código */
     const data=t.compra||t.data;if(!data||data<doc.inicio)continue;
     const cred=c.tipo==="CREDIT",saida=cred?+t.valor>0:+t.valor<0,valor=Math.round(Math.abs(+t.valor||0)*100)/100;if(valor<0.01)continue;
@@ -461,13 +485,45 @@ async function essaFatura(id){const x=fila().out.find(y=>y.t.id===id);if(!x||!x.
 async function ignorar(ids){try{await muda(b=>{for(const id of ids)b.feito[id]={s:"i",d:hoje()}})}catch(e){aviso(e.message)}desenha()}
 function aviso(s){try{toast(s,false)}catch(e){}}
 
+/* ---------- avisos no celular (Web Push) ---------- */
+const pushOk=()=>"serviceWorker" in navigator&&"PushManager" in window&&"Notification" in window;
+let avisoSt="?";/* "sim" | "nao" | "bloq" | "?" */
+async function inscricao(){try{const r=await navigator.serviceWorker.getRegistration();return r?await r.pushManager.getSubscription():null}catch(e){return null}}
+async function estadoAvisos(){if(!pushOk()||demo()){avisoSt="nao";return}if(Notification.permission==="denied"){avisoSt="bloq";return}
+  const s=await inscricao();avisoSt=s&&Notification.permission==="granted"?"sim":"nao"}
+const b64b=s=>{const t=(s+"===".slice((s.length+3)%4)).replace(/-/g,"+").replace(/_/g,"/");return Uint8Array.from(atob(t),c=>c.charCodeAt(0))};
+async function ligaAvisos(){
+  if(demo())return aviso("No modo demonstração os avisos não funcionam.");
+  if(!pushOk())return aviso("Este navegador não recebe avisos. No iPhone, instale o app na tela de início primeiro.");
+  try{const perm=await Notification.requestPermission();
+    if(perm!=="granted"){avisoSt=perm==="denied"?"bloq":"nao";desenha();return aviso("Sem permissão para avisar. Libere as notificações deste site no navegador.")}
+    const reg=await navigator.serviceWorker.ready;
+    const k=await P.sb().functions.invoke("banco",{body:{acao:"chave"}});if(k.error||!k.data||!k.data.chave)throw new Error("A função “banco” do Supabase ainda não tem os avisos. Publique a versão nova.");
+    let s=await reg.pushManager.getSubscription();
+    if(s&&s.options&&s.options.applicationServerKey&&btoa(String.fromCharCode(...new Uint8Array(s.options.applicationServerKey)))!==btoa(String.fromCharCode(...b64b(k.data.chave)))){await s.unsubscribe();s=null}
+    if(!s)s=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64b(k.data.chave)});
+    const j=s.toJSON();const r=await P.sb().from("push_inscricoes").upsert({endpoint:j.endpoint,user_id:eu(),dono:P.user().id,p256dh:j.keys.p256dh,auth:j.keys.auth,aparelho:navigator.userAgent.slice(0,160)},{onConflict:"endpoint"});
+    if(r.error)throw new Error(/relation|does not exist|schema cache/i.test(r.error.message)?"Falta criar as tabelas dos avisos no Supabase (arquivo avisos.sql).":r.error.message);
+    avisoSt="sim";aviso("Avisos ligados neste aparelho");desenha()}catch(e){aviso("Não consegui ligar os avisos: "+(e.message||e))}}
+async function desligaAvisos(){try{const s=await inscricao();if(s){await P.sb().from("push_inscricoes").delete().eq("endpoint",s.endpoint);await s.unsubscribe()}avisoSt="nao";aviso("Avisos desligados neste aparelho")}catch(e){aviso(e.message)}desenha()}
+async function testaAvisos(){try{const r=await P.sb().functions.invoke("banco",{body:{acao:"testar"}});if(r.error)throw new Error("a função não respondeu");aviso(r.data&&r.data.ok?"Aviso de teste enviado. Deve chegar em alguns segundos.":"Nenhum aparelho seu inscrito. Toque em Ligar avisos.")}catch(e){aviso("Não consegui testar: "+(e.message||e))}}
+/* som próprio quando o aviso chega com o app aberto (com o app fechado, o celular usa o som de notificação dele) */
+let actx=null;function som(){try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();if(actx.state==="suspended")actx.resume();const t0=actx.currentTime+.02;
+  [[987.77,0],[1318.51,.11],[1975.53,.22]].forEach(([f,d])=>{const o=actx.createOscillator(),g=actx.createGain();o.type="sine";o.frequency.value=f;g.gain.setValueAtTime(0,t0+d);g.gain.linearRampToValueAtTime(.22,t0+d+.015);g.gain.exponentialRampToValueAtTime(.001,t0+d+.45);o.connect(g).connect(actx.destination);o.start(t0+d);o.stop(t0+d+.5)})}catch(e){}}
+addEventListener("pointerdown",()=>{try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();if(actx.state==="suspended")actx.resume()}catch(e){}},{once:true,capture:true});
+if("serviceWorker" in navigator)navigator.serviceWorker.addEventListener("message",e=>{const m=e.data||{};if(!P)return;
+  if(m.tipo==="banco-aviso"){som();aviso(m.title||"Chegou movimento novo do banco");buscar(true)}else if(m.tipo==="abrir-bancos")abre()});
+async function carregaMembros(){if(demo()||membro())return;try{const r=await P.sb().from("membros").select("membro,nome").eq("dono",P.user().id);if(!r.error)membros=r.data||[]}catch(e){}}
+
 /* ---------- tela ---------- */
 function ui(){if(el)return el;el=document.createElement("div");el.id="banco";el.hidden=true;el.setAttribute("role","dialog");el.setAttribute("aria-modal","true");el.setAttribute("aria-label","Bancos");document.body.appendChild(el);
   el.addEventListener("click",e=>{if(e.target===el)return fecha();const b=e.target.closest("button");if(!b)return;const a=b.dataset;
     if(a.x!==undefined)fecha();else if(a.aba){aba=a.aba;desenha()}else if(a.ok)lancar([a.ok]);else if(a.fp)essaFatura(a.fp);else if(a.ign)ignorar([a.ign]);
     else if(a.todos!==undefined){const ids=fila().out.filter(x=>!x.fat&&(el.querySelector(`[data-it="${CSS.escape(x.t.id)}"] [data-cat]`)||{}).value).map(x=>x.t.id);if(ids.length)lancar(ids);else aviso("Nenhum lançamento com categoria escolhida.")}
-    else if(a.buscar!==undefined)buscar(true);else if(a.salvar!==undefined)salvaConfig();else if(a.desf){desfaz(a.desf)}});
-  el.addEventListener("change",async e=>{const s=e.target;if(s.dataset.lado||s.dataset.alvo){const id=s.dataset.lado||s.dataset.alvo;
+    else if(a.buscar!==undefined)buscar(true);else if(a.salvar!==undefined)salvaConfig();else if(a.avl!==undefined)ligaAvisos();else if(a.avd!==undefined)desligaAvisos();else if(a.avt!==undefined)testaAvisos();else if(a.desf){desfaz(a.desf)}});
+  el.addEventListener("change",async e=>{const s=e.target;
+    if(s.dataset.de){const it=s.dataset.de;try{await muda(b=>{b.itemDe=b.itemDe||{};if(s.value)b.itemDe[it]=s.value;else delete b.itemDe[it]});aviso("Salvo")}catch(err){aviso(err.message)}desenha();return}
+    if(s.dataset.lado||s.dataset.alvo){const id=s.dataset.lado||s.dataset.alvo;
     try{await muda(b=>{const c=b.contas[id];if(!c)return;if(s.dataset.lado){if(c.lado!==s.value){c.lado=s.value;c.alvo=""}}else c.alvo=s.value});await confere()}catch(err){aviso(err.message)}desenha();pedeIA()}});
   addEventListener("keydown",e=>{if(e.key==="Escape"&&el&&!el.hidden)fecha()});return el}
 function fecha(){if(el)el.hidden=true;conta()}
@@ -485,7 +541,9 @@ function desenha(){if(!el||el.hidden||!doc){conta();return}
     <div class="bk-tabs">${tabs.map(([k,l])=>`<button data-aba="${k}" aria-pressed="${aba===k}">${l}</button>`).join("")}<button data-buscar ${buscando?"disabled":""}>Buscar agora</button></div>`;
   if(aba==="fila"){
     if(semAlvo.length)h+=`<p class="bk-m"><span class="bk-b pend" style="margin:0 6px 0 0">atenção</span>${semAlvo.length>1?semAlvo.length+" contas do banco ainda não estão ligadas":"Uma conta do banco ainda não está ligada"} a uma conta do app. Veja em Conexões.</p>`;
-    if(!doc.itens.length&&!demo())h+=`<p class="bk-m">Nenhum banco conectado ainda. Abra <b>Conexões</b> e cole os Item IDs do dashboard do Pluggy.</p>`;
+    if(avisoSt==="nao"&&pushOk()&&!demo())h+=`<div class="bk-av"><span class="bk-m" style="margin:0">Quer saber no celular quando chegar gasto novo?</span><button data-avl>Ligar avisos</button></div>`;
+    if(membro()&&!meusItens().length)h+=`<p class="bk-m">Nenhum banco foi marcado como seu ainda. Quem cuida das conexões marca em <b>Bancos › Conexões › De quem é</b>.</p>`;
+    else if(!doc.itens.length&&!demo())h+=`<p class="bk-m">Nenhum banco conectado ainda. Abra <b>Conexões</b> e cole os Item IDs do dashboard do Pluggy.</p>`;
     else if(!out.length)h+=`<p class="bk-m">${dados?"Nada novo para confirmar. Tudo o que veio do banco já está no app.":""}</p>`;
     else{h+=`<p class="bk-m">Confira a descrição e a categoria e toque em <b>Lançar</b>. O que não for gasto (pagamento de fatura, transferência entre suas contas) você pode ignorar.</p><div style="margin-bottom:8px"><button class="pri" data-todos>Lançar todos com categoria</button></div>`;
       for(const x of out){const s=sugestao(x);
@@ -493,28 +551,56 @@ function desenha(){if(!el||el.hidden||!doc){conta();return}
           <small>${esc(P.nomeAlvo(x.alvo))} · ${nomeConta(x.c)}${x.t.cat?" · banco diz: "+esc(x.t.cat):""}${x.fp?` · no app essa fatura tem ${brl(x.fp.valor)}`:""}</small></div><div class="bk-v">${brl(x.valor)}</div>
           <div class="bk-f"><input data-desc value="${esc(s.desc)}" aria-label="Descrição" maxlength="60"><select data-cat aria-label="Categoria">${opts(P.cats(x.saida,x),s.cat,"Escolha a categoria")}</select>${x.fp?`<button class="pri" data-fp="${esc(x.t.id)}">É essa fatura (marcar paga)</button>`:""}<button class="${x.fp?"":"pri"}" data-ok="${esc(x.t.id)}">Lançar</button><button data-ign="${esc(x.t.id)}">Ignorar</button></div></div>`}}}
   else if(aba==="feitos"){const tx=Object.fromEntries((dados&&dados.txs||[]).map(t=>[t.id,t]));
-    const L=Object.entries(doc.feito).filter(([id])=>tx[id]&&doc.contas[tx[id].acc]&&doc.contas[tx[id].acc].lado===P.lado).sort((a,b)=>(tx[b[0]].data||"").localeCompare(tx[a[0]].data||"")).slice(0,80);
+    const L=Object.entries(doc.feito).filter(([id])=>tx[id]&&doc.contas[tx[id].acc]&&doc.contas[tx[id].acc].lado===P.lado&&meu(tx[id].acc)).sort((a,b)=>(tx[b[0]].data||"").localeCompare(tx[a[0]].data||"")).slice(0,80);
     h+=L.length?`<p class="bk-m">O que veio do banco e o que aconteceu com cada um. “Voltar” devolve para a caixa (não apaga o lançamento do app).</p>`+L.map(([id,f])=>{const t=tx[id];const v=Math.abs(+t.valor||0);
       return `<div class="bk-c"><span>${br(t.compra||t.data)} · ${esc(limpa(t.desc))} · ${brl(v)}<span class="bk-b ${f.s==="i"?"pend":"ok"}">${f.s==="l"?"lançado":f.s==="d"?"já estava no app":"ignorado"}</span></span><button data-desf="${esc(id)}">Voltar</button></div>`}).join(""):`<p class="bk-m">Nada por aqui ainda.</p>`}
   else{const cs=Object.entries(doc.contas);
+    h+=`<div class="bk-sec">Avisos no celular</div><p class="bk-m">${avisoSt==="sim"?`<span class="bk-b ok" style="margin:0 6px 0 0">ligado</span>Este aparelho recebe um aviso quando o banco manda gasto novo (o app confere de hora em hora, das 7h às 22h; o banco atualiza uma vez por dia).`:avisoSt==="bloq"?`<span class="bk-b pend" style="margin:0 6px 0 0">bloqueado</span>As notificações deste site estão bloqueadas no navegador. Libere em Configurações › Notificações e volte aqui.`:pushOk()?"Receba um aviso neste aparelho quando o banco mandar gasto novo para confirmar.":"Este navegador não recebe avisos. No iPhone, instale o app na tela de início primeiro."}${membro()?" Você recebe só os avisos dos bancos marcados como seus.":""}</p>
+      <div class="bk-av">${avisoSt==="sim"?`<button data-avt>Mandar um teste</button><button data-avd>Desligar neste aparelho</button>`:pushOk()&&avisoSt!=="bloq"&&!demo()?`<button class="pri" data-avl>Ligar avisos</button>`:""}</div>`;
     h+=`<div class="bk-sec">Conexões do Meu Pluggy</div><p class="bk-m">No <b>dashboard.pluggy.ai</b>, abra a sua aplicação: cada conexão tem um <b>Item ID</b>. Cole aqui, um por linha. Os IDs não são senha; as chaves ficam só no Supabase.</p>
       <textarea id="bk-itens" placeholder="Um Item ID por linha" spellcheck="false">${esc(doc.itens.join("\n"))}</textarea>
       <label for="bk-ini">Trazer lançamentos a partir de</label><input type="date" id="bk-ini" value="${esc(doc.inicio)}">
       <div style="margin-top:10px"><button class="pri" data-salvar>Salvar e buscar</button></div>`;
-    if(dados&&dados.conexoes&&dados.conexoes.length)h+=`<div class="bk-sec">Situação</div>`+dados.conexoes.map(c=>`<div class="bk-c"><span>${esc(c.banco||c.id)}<small style="display:block;color:var(--mute)">${c.atualizado?"atualizado em "+esc(new Date(c.atualizado).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})):""}${c.erro?" · "+esc(c.erro):""}</small></span><span class="bk-b ${/UPDATED|UPDATING/.test(c.status)?"ok":"pend"}">${/UPDATED/.test(c.status)?"em dia":/UPDATING/.test(c.status)?"atualizando":"precisa reconectar"}</span></div>`).join("");
+    const deOp=membros.length&&!membro()?[["","Seu"],...membros.map(m=>[m.membro,m.nome||"Outro login"])]:null;
+    if(dados&&dados.conexoes&&dados.conexoes.length)h+=`<div class="bk-sec">Situação</div>${deOp?`<p class="bk-m">“De quem é”: o outro login só vê e só recebe aviso dos bancos marcados com o nome dele. Você vê e recebe todos.</p>`:""}`+dados.conexoes.map(c=>`<div class="bk-c"><span>${esc(c.banco||c.id)}<small style="display:block;color:var(--mute)">${c.atualizado?"atualizado em "+esc(new Date(c.atualizado).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})):""}${c.erro?" · "+esc(c.erro):""}</small></span>${deOp?`<select data-de="${esc(c.id)}" aria-label="De quem é">${opts(deOp,(doc.itemDe||{})[c.id]||"")}</select>`:""}<span class="bk-b ${/UPDATED|UPDATING/.test(c.status)?"ok":"pend"}">${/UPDATED/.test(c.status)?"em dia":/UPDATING/.test(c.status)?"atualizando":"precisa reconectar"}</span></div>`).join("");
     if(cs.length){h+=`<div class="bk-sec">Onde cada conta entra</div><p class="bk-m">Escolha se a conta é do Pessoal ou da Empresa e qual conta ou cartão do app ela representa. A conta do outro lado é escolhida na outra página.</p>`;
       const saldo=Object.fromEntries((dados&&dados.contas||[]).map(c=>[c.id,c.saldo]));
       for(const [id,c] of cs){h+=`<div class="bk-c"><span>${nomeConta(c)}<small style="display:block;color:var(--mute)">${c.tipo==="CREDIT"?"cartão de crédito":"conta"}${saldo[id]!=null?" · saldo no banco "+brl(c.tipo==="CREDIT"?Math.abs(saldo[id]):saldo[id]):""}</small></span>
           <select data-lado="${esc(id)}" aria-label="Lado">${opts([["p","Pessoal"],["e","Empresa"],["x","Não usar"]],c.lado)}</select>
           ${c.lado===P.lado?`<select data-alvo="${esc(id)}" aria-label="Conta do app">${opts(P.alvos(c.tipo==="CREDIT"),c.alvo,"Escolha a conta do app")}</select>`:`<small style="color:var(--mute)">${c.lado==="x"?"fica de fora":"escolha na página "+(c.lado==="e"?"Empresa":"Pessoal")}</small>`}</div>`}}}
   el.innerHTML=h+`</div>`;conta()}
+/* lembrete ao abrir o app: se tem lançamento do banco para confirmar, mostra uma vez por abertura (cada lado, Pessoal e Empresa).
+   Espera a trava do PIN sair da frente. O membro só conta os bancos dele (a fila já vem filtrada). */
+/* para o login da Tainá (membro), o lembrete abre com uma brincadeira do Oseias, sorteada a cada vez (sem repetir a última) */
+const FRASES=["Gastou de novo, foi? 🙄", "Você não se cansa, né? 😏", "O dinheiro mal chegou e já está de partida... 🫠", "Nem vou perguntar o que foi dessa vez. 🤨", "O salário está tendo uma vida bem difícil por aqui. 😮‍💨", "Eu trabalhando e você contribuindo para o PIB. 👀", "Mais umas comprinhas inocentes, imagino. 🤭", "A conta bancária não tem um dia de paz. 😩", "Você tem um talento impressionante para encontrar onde gastar. 🤦‍♂️", "E eu achando que dessa vez a gente ia economizar... 🤡", "O dinheiro entrou, fez um passeio e não voltou. 🥲", "Já estou até com medo de abrir esses lançamentos. 😬", "A patroa atacou novamente. 🫡", "O cartão deve estar pedindo férias. 🥴", "Você chama isso de comprinhas? Eu chamo de movimentação suspeita. 🧐", "Pelo menos alguém está aproveitando o dinheiro. 😑", "Eu nem vi esse dinheiro direito... 🫣", "A economia doméstica acaba de sofrer mais um golpe. 💸", "Não é possível que você tenha encontrado mais coisas para comprar. 😶", "O orçamento mandou lembranças. Não muito felizes. 🫤", "Você e sua mania de não deixar saldo parado. 🙃", "Mais gastos? Que novidade maravilhosa. 😒", "Se depender de você, o dinheiro não envelhece na conta. 🏃", "Aparentemente, hoje foi dia de passar o cartão sem dó. 😬", "Estou começando a achar que esse app foi uma péssima ideia para você. 😏"];
+function frase(){let u=-1;try{u=+(localStorage.getItem("financas-frase")||-1)}catch(e){}let i=Math.floor(Math.random()*FRASES.length);if(i===u)i=(i+1)%FRASES.length;try{localStorage.setItem("financas-frase",String(i))}catch(e){}return FRASES[i]}
+function lembrete(){const k="financas-banco-lembrete-"+P.lado;let ja=false;try{ja=sessionStorage.getItem(k)==="1"}catch(e){}if(ja||(el&&!el.hidden))return;
+  const L=doc?fila().out:[];if(!L.length)return;
+  const tv=document.getElementById("trava");if(tv&&!tv.hidden){setTimeout(lembrete,800);return}
+  try{sessionStorage.setItem(k,"1")}catch(e){}
+  let m=document.getElementById("bk-lem");if(!m){m=document.createElement("div");m.id="bk-lem";m.setAttribute("role","dialog");m.setAttribute("aria-modal","true");m.setAttribute("aria-label","Lembrete dos bancos");document.body.appendChild(m);
+    m.addEventListener("click",e=>{const b=e.target.closest("button");if(e.target===m||(b&&b.dataset.depois!==undefined))m.hidden=true;else if(b&&b.dataset.ver!==undefined){m.hidden=true;aba="fila";abre()}})}
+  const n=L.length,sai=L.filter(x=>x.saida).reduce((s,x)=>s+x.valor,0);
+  m.innerHTML=`<div class="bk-lb"><div class="bk-li"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10h18M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18M12 3l9 5H3z"/></svg></div>
+    ${membro()?`<h3>${esc(frase())}</h3><p>${n>1?n+" lançamentos do banco":"1 lançamento do banco"} para confirmar${sai?`, ${n>1?"somando":"de"} ${brl(sai)} em saídas`:""}.</p>`:`<h3>${n>1?n+" lançamentos do banco":"1 lançamento do banco"} para confirmar</h3><p>${n>1?"Chegaram movimentos":"Chegou um movimento"} do banco que ainda não ${n>1?"estão":"está"} no app${sai?`, ${n>1?"somando":"de"} ${brl(sai)} em saídas`:""}.</p>`}
+    <div class="bk-lv">${L.slice(0,3).map(x=>`<div><span>${br(x.data)} · ${esc(sugestao(x).desc)}</span><b style="font-weight:600">${brl(x.valor)}</b></div>`).join("")}${n>3?`<div><span>e mais ${n-3}</span><span></span></div>`:""}</div>
+    <button class="pri" data-ver>Confirmar agora</button><button data-depois>Depois</button></div>`;m.hidden=false}
 function conta(){const b=document.getElementById("bk-btn");if(!b||!P)return;const n=doc?fila().out.length:0;b.innerHTML=`🏦${n?`<span class="bk-n">${n>99?"99+":n}</span>`:""}`;b.title=n?`${n} lançamentos do banco para confirmar`:"Bancos"}
-async function abre(){ui().hidden=false;try{if(!doc)await ler()}catch(e){erro=e.message}desenha();buscar(false)}
+async function abre(){ui().hidden=false;try{if(!doc)await ler()}catch(e){erro=e.message}desenha();buscar(false);await estadoAvisos();desenha()}
 function botao(){const t=document.getElementById("tema");if(!t||document.getElementById("bk-btn"))return;const b=document.createElement("button");b.type="button";b.className="tbtn";b.id="bk-btn";b.textContent="🏦";b.title="Bancos";b.setAttribute("aria-label","Lançamentos dos bancos");b.onclick=abre;(document.getElementById("tv-btn")||t).after(b)}
 return {
   /* a página chama depois do login, com: lado ("p"|"e"), sb(), user(), existentes(), alvos(cartao), nomeAlvo(alvo), cats(saida,item?) → [[valor,rótulo]], padrao(item) → categoria sugerida (opcional), recentes(), lancar(lista) → ids */
   async iniciar(adapt){P=adapt;botao();try{dados=JSON.parse(ls.get(ck())||"null");sug=JSON.parse(ls.get(ck()+"-sug")||"{}")}catch(e){}
-    try{await ler();await confere();conta();await buscar(false);conta()}catch(e){}},
+    /* aberto pelo toque no aviso do celular (?bancos=1): abre a caixa */
+    if(/[?&]bancos=1/.test(location.search)){try{const u=new URL(location.href);u.searchParams.delete("bancos");history.replaceState(null,"",u.pathname+u.search+u.hash)}catch(e){}abre()}
+    estadoAvisos();carregaMembros();
+    try{await ler();await confere();conta();await buscar(false);conta();lembrete()}catch(e){}},
+  /* depois do login: de quem são os dados. Membro (tabela "membros") usa os do dono; os outros, os próprios.
+     Devolve {id: dono dos dados, email, eu: id de quem entrou}. Sem internet, usa o último que deu certo. */
+  async quem(sb,u){if(!sb||!u||u.eu)return u;const k="financas-dono-"+u.id;let d=ls.get(k)||"";
+    try{const r=await Promise.race([sb.from("membros").select("dono").eq("membro",u.id).limit(1),new Promise(ok=>setTimeout(()=>ok({error:1}),10000))]);
+      if(!r.error){d=r.data&&r.data[0]?r.data[0].dono:"";ls.set(k,d)}}catch(e){}
+    return {id:d||u.id,email:u.email,eu:u.id}},
   abrir:abre,
   /* a página chama depois de mudar os dados: confere de novo o que já está lançado */
   atualizar(){clearTimeout(tAt);tAt=setTimeout(async()=>{if(!P||!doc)return;await confere();conta();if(el&&!el.hidden)desenha()},1200)}};
@@ -989,7 +1075,7 @@ function applyRemote(rows){
 let syncing=false,lastSync=0;
 async function sync(){
   if(!sb||!user||syncing)return;syncing=true;
-  try{const {data,error}=await sb.from("docs").select("key,body,rev");if(error)throw error;applyRemote(data||[]);lastSync=Date.now();{const ch=applyPrevs(Object.keys(months));for(const k of ch)persist(k)}
+  try{const {data,error}=await sb.from("docs").select("key,body,rev").eq("user_id",user.id);if(error)throw error;applyRemote(data||[]);lastSync=Date.now();{const ch=applyPrevs(Object.keys(months));for(const k of ch)persist(k)}
     if(!noteErr)note(`Conectado como ${user.email}.`,false,true);if(mode!=="db"){mode="db"}render()}
   catch(e){note(navigator.onLine?"Sem conexão com o banco de dados agora. O que aparece pode estar desatualizado.":"Sem internet: mostrando os dados salvos neste aparelho. As alterações serão enviadas quando a conexão voltar.",true)}
   finally{syncing=false}
@@ -1042,9 +1128,10 @@ const bancoPessoal={lado:"p",sb:()=>sb,user:()=>user,
     await saveTxs(list);return ids}};
 let started=false;
 async function start(u){
+  if(!started&&!u.eu){$("auth").hidden=true;note("Carregando seus dados…");u=await Banco.quem(sb,u)}else if(user&&user.eu===u.id)u=user;
   user=u;$("auth").hidden=true;
   if(started){render();return}started=true;Trava.logado();
-  try{localStorage.setItem(lastKey,JSON.stringify({id:u.id,email:u.email}))}catch(e){}if(loadCache(u)){mode="db";render()}else note("Carregando seus dados…");window.addEventListener("online",()=>{flush().then(sync)});
+  try{localStorage.setItem(lastKey,JSON.stringify({id:u.id,email:u.email,eu:u.eu||u.id}))}catch(e){}if(loadCache(u)){mode="db";render()}else note("Carregando seus dados…");window.addEventListener("online",()=>{flush().then(sync)});
   await flush();await sync();
   Banco.iniciar(bancoPessoal);
   if(!genDone){genDone=true;genRecs().then(()=>genPrevs())}
@@ -1078,10 +1165,10 @@ $("aforgot").onclick=()=>showAuth("forgot");
 async function logout(){if(Object.keys(dirty).length){toast("Aguarde salvar as alterações e tente de novo",false);return}try{localStorage.removeItem(cacheKey());localStorage.removeItem(lastKey)}catch(e){}await sb.auth.signOut();location.reload()}
 async function boot(){
   if(!/^https:\/\//.test(SB_URL)||!window.supabase){fallback("Modo de teste: sem banco de dados configurado, os dados ficam só neste navegador.");return}
-  recovering=/type=recovery/.test(location.hash+location.search);sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:"implicit"}});
+  recovering=/type=(recovery|invite)/.test(location.hash+location.search);sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,flowType:"implicit"}});
   sb.auth.onAuthStateChange((ev,session)=>{
     if(ev==="PASSWORD_RECOVERY"){recovering=true;mode="local-wait";showAuth("newpass");return}
-    if(session&&session.user&&!recovering){if(!user||user.id===session.user.id)setTimeout(()=>start(session.user),0)}
+    if(session&&session.user&&!recovering){if(!user||(user.eu||user.id)===session.user.id)setTimeout(()=>start(session.user),0)}
     else if(ev==="SIGNED_OUT"){user=null;showAuth("login")}});
   let data=null;try{data=(await Promise.race([sb.auth.getSession(),new Promise((_,r)=>setTimeout(()=>r(0),5000))])).data}catch(e){}if(!(data&&data.session)&&!navigator.onLine){try{const lu=JSON.parse(localStorage.getItem(lastKey)||"null");if(lu){start(lu);note("Sem internet: mostrando os dados salvos neste aparelho.",true);return}}catch(e){}}
   if(recovering){mode="local-wait";showAuth("newpass")}else if(data&&data.session)start(data.session.user);else{mode="local-wait";showAuth("login")}
