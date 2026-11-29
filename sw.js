@@ -1,6 +1,6 @@
 /* Minhas Finanças: guarda o app no aparelho para abrir sem internet. Os dados ficam no app; aqui só os arquivos.
    Também recebe os avisos dos bancos (Web Push, mandados pela função "banco" do Supabase). */
-const C="financas-v73";
+const C="financas-v74";
 const SHELL=["./","./index.html","./empresa.html","./manifest.webmanifest","./icon.svg","./icon-192.png","./badge-96.png","https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.118.0/dist/umd/supabase.js"];
 self.addEventListener("install",e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
 self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==C).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});

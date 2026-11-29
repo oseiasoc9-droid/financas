@@ -1709,6 +1709,9 @@ const bancoEmpresa={lado:"e",sb:()=>DEMO?null:sb,user:()=>user,
   /* conferência com o banco: saldo do app até a data e acerto (ajuste de saldo na data do último movimento que o banco mandou) */
   saldoConta:(nome,ate)=>{const S=saldos(ate||todayS);return nome in S?S[nome]:null},
   async acertar(nome,dif,data){await saveTxs([{id:uid("t"),k:"ajuste",conta:nome,valor:r2(dif),data:data||todayS,obs:"Acerto pelo saldo do banco (conferência)"}])},
+  /* Pix da conta da empresa para o Oseias (Nubank PJ: "Transferência enviada pelo Pix · Oseias Oliveira Costa") já vem como Pró-labore.
+     Não entra sozinho: às vezes o Pix leva junto reembolso (internet, DAS MEI) que é separado à mão */
+  padrao:x=>x.saida&&x.alvo.startsWith("conta:")&&/oseias/.test(semAc(`${x.t.desc} ${x.t.raw||""} ${x.t.loja||""}`))?"d:Pró-labore":"",
   recentes:()=>Object.values(months).flat().filter(t=>t.k==="desp"&&t.desc&&t.cat).sort((a,b)=>b.data.localeCompare(a.data)).slice(0,60).map(t=>`${t.desc} → ${t.cat}`),
   async lancar(L){const ids=[],list=L.map(x=>{const id=uid("t");ids.push(id);const nome=x.alvo.slice(x.alvo.indexOf(":")+1),card=x.alvo.startsWith("card:"),cd=card?cardOf(nome):null,ct=contaOf(card?(cd&&cd.conta)||"":nome),cnpj=(ct&&ct.cnpj)||(cfg.cnpjs[0]||{}).id||"",c=x.cat;
     if(c.startsWith("ads:"))return {id,k:"ads",conta:c.slice(4),prod:"",data:x.data,pag:x.alvo,pago:true,cobrado:r2(x.valor),obs:x.obs};

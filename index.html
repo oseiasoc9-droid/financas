@@ -1223,6 +1223,8 @@ function faturaDe(x,usados){const d=semAcento(x.txt);let cs=null;
     .sort((a,b)=>(Math.abs(a.valor-x.valor)-Math.abs(b.valor-x.valor))||(Math.abs(dia(a.data)-dia(x.data))-Math.abs(dia(b.data)-dia(x.data))));
   const f=F[0];if(!f)return null;const [card,due]=f.id.slice(4).split("|");return {id:f.id,card,due,valor:f.valor}}
 /* entrada que o banco chama de rendimento (MP: "Rendimentos" / "Proceeds interests and dividends") */
+/* quem paga o pró-labore: Pix vindo da empresa */
+const PROLAB_DE=/infopro/;
 const ehRend=x=>!x.saida&&String(x.alvo||"").startsWith("conta:")&&/rendiment|interest|dividend|juros/.test(semAcento(`${x.t.desc} ${x.t.cat||""}`));
 const bancoPessoal={lado:"p",sb:()=>sb,user:()=>user,
   faturaDe,
@@ -1237,7 +1239,10 @@ const bancoPessoal={lado:"p",sb:()=>sb,user:()=>user,
   cats:(saida,x)=>x&&ehRend(x)?(cfg.contas||[]).map(c=>["rd:"+c.nome,c.nome]):[...cats(saida?"d":"r").map(c=>[c,c]),...caixinhas().map(c=>["tr:"+c.nome,(saida?"Guardar em ":"Resgatar de ")+c.nome])],
   padrao:x=>ehRend(x)?"rd:"+x.alvo.slice(6):"",
   /* guardar ou resgatar dinheiro de caixinha (ex.: MP "Dinheiro reservado IPVA" / "Dinheiro retirado IPVA") vira transferência sozinho */
-  auto:x=>{if(!x.alvo.startsWith("conta:"))return null;const c=caixinhaDoBanco(x.alvo.slice(6),x.t.desc);return c?{desc:"Transferência",cat:"tr:"+c.nome}:null},
+  /* Pix que chega da empresa (ex.: MP "Pix recebido INFOPRO DIGITAL") é o pró-labore: entra sozinho como receita "Pró-labore" na conta que recebeu.
+     Se já foi lançado à mão, o app liga com ele antes (mesma conta, mesmo valor, até 3 dias) e não duplica */
+  auto:x=>{if(!x.alvo.startsWith("conta:"))return null;if(!x.saida&&PROLAB_DE.test(semAcento(`${x.t.desc} ${x.t.raw||""}`)))return {desc:"Pró-labore",cat:"Pró-labore"};
+    const c=caixinhaDoBanco(x.alvo.slice(6),x.t.desc);return c?{desc:"Transferência",cat:"tr:"+c.nome}:null},
   /* conferência com o banco: saldo do app, caixinhas da conta, rendimento separado pelo saldo e acerto pelo banco */
   saldoConta:(nome,ate)=>{const c=(cfg.contas||[]).find(c=>c.nome===nome);return c?r2(saldo(c,ate||todayS,false)):null},
   caixinhasDe:nome=>caixinhas().filter(c=>c.dono===nome).map(c=>({nome:c.nome,saldo:r2(saldo(c,todayS,false))})),
