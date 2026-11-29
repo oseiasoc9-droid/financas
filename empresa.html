@@ -1625,7 +1625,7 @@ const bancoEmpresa={lado:"e",sb:()=>DEMO?null:sb,user:()=>user,
     if(c==="rec")return {id,k:"rec",desc:x.desc,conta:nome,valor:r2(x.valor),data:x.data,obs:x.obs};
     return {id,k:"desp",desc:x.desc,cat:c.slice(2),cnpj,pag:x.alvo,intl:false,obs:x.obs,pago:true,data:x.data,valor:r2(x.valor)}});
     await saveTxs(list);return ids}};
-async function start(){$("auth").hidden=true;$("main").hidden=false;Trava.logado();if(!DEMO)user=await Banco.quem(sb,user);try{await load()}catch(e){toast("Erro ao carregar: "+e.message)}render();scrollTo(0,0);Banco.iniciar(bancoEmpresa)}
+async function start(){$("auth").hidden=true;$("main").hidden=false;Trava.logado();if(!DEMO){user=await Banco.quem(sb,user);if(window.saudar)saudar(user.eu&&user.eu!==user.id?"Tainá":"Oséias")}try{await load()}catch(e){toast("Erro ao carregar: "+e.message)}render();scrollTo(0,0);Banco.iniciar(bancoEmpresa)}
 /* firstK acompanha o primeiro mês com dados */
 async function boot(){if(DEMO){user={id:"demo"};return start()}
  sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
@@ -1642,7 +1642,8 @@ boot();
 <script>
 /* menu de baixo (celular): marca a aba atual, abre a folha "Mais" e repassa os toques para os botões que já existem */
 (function(){const nav=document.getElementById("bnav"),sh=document.getElementById("msheet");if(!nav||!sh)return;
-const h=new Date().getHours(),o=document.getElementById("ola");if(o)o.textContent=h<5?"Boa noite":h<12?"Bom dia":h<18?"Boa tarde":"Boa noite";
+/* saudação do topo com o nome de quem entrou (dono = Oséias; login de membro = Tainá); guardado para já abrir com o nome */
+window.saudar=function(nome){try{if(nome)localStorage.setItem("financas-nome",nome);else nome=localStorage.getItem("financas-nome")||""}catch(e){}const h=new Date().getHours(),o=document.getElementById("ola");if(o)o.textContent=(h<5?"Boa noite":h<12?"Bom dia":h<18?"Boa tarde":"Boa noite")+(nome?", "+nome:"")};saudar();
 function marca(){const cur=(location.hash||"#painel").slice(1);let emMais=true;nav.querySelectorAll("[data-go]").forEach(a=>{const on=a.dataset.go===cur;if(on)emMais=false;on?a.setAttribute("aria-current","page"):a.removeAttribute("aria-current")});const m=document.getElementById("bn-mais");emMais&&sh.querySelector('[data-go="'+cur+'"]')?m.setAttribute("aria-current","page"):m.removeAttribute("aria-current")}
 function fecha(){sh.classList.remove("on")}
 function abre(){const bk=document.getElementById("bk-btn"),n=bk&&bk.querySelector(".bk-n"),mn=document.getElementById("ms-bkn");if(mn){mn.hidden=!n;mn.textContent=n?n.textContent:""}const tm=document.getElementById("ms-tema");if(tm)tm.textContent=document.documentElement.dataset.theme==="light"?"claro":"escuro";const lo=document.getElementById("ms-sair");if(lo)lo.hidden=!document.getElementById("logout");document.getElementById("ms-bk").hidden=!bk;document.getElementById("ms-tv").hidden=!document.getElementById("tv-btn");sh.classList.add("on")}
