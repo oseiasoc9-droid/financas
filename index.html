@@ -1264,7 +1264,7 @@ function renderInicio(){const box=$("ini"),al=$("ialert"),ul=$("iult");if(!box)r
   const accs=(cfg.contas||[]).filter(c=>c.tipo!=="caixinha"),cxs=(cfg.contas||[]).filter(c=>c.tipo==="caixinha");
   const cm=inMonth(k).filter(t=>t.tipo==="d"&&t.cartao),cards={};for(const t of cm){const c=cards[t.cartao]=cards[t.cartao]||{tot:0,p:0,n:0};c.tot+=+t.valor||0;c.n++;if(t.status==="pendente")c.p+=+t.valor||0}
   const abas={contas:{nome:"Contas",itens:accs.map(c=>({nome:c.nome,sub:"conta",v:saldo(c,until,false),...ctIc(c),go:"contas"}))},
-    caixinhas:{nome:"Caixinhas",itens:cxs.map(c=>({nome:c.nome,sub:"caixinha",v:saldo(c,until,false),...cxIc(c),go:"contas"}))},
+    caixinhas:{nome:"Caixinhas",itens:zeroFim(cxs.map(c=>({nome:c.nome,sub:"caixinha",v:saldo(c,until,false),...cxIc(c),go:"contas"})),x=>x.v)},
     cartoes:{nome:"Cartões",itens:Object.entries(cards).sort((a,b)=>b[1].tot-a[1].tot).map(([c,o])=>({nome:c,sub:`${CARDS[c]?`vence dia ${CARDS[c]} · `:""}${o.p>0.004?"a pagar":"paga"}`,v:o.tot,ic:VIC.cartao,go:"cartoes",card:c,cor:CARD_COLORS[c]}))}};
   if(!abas[iAba])iAba="contas";const A=abas[iAba],tot=A.itens.reduce((a,x)=>a+x.v,0);
   const s=sum(mt,"r")-sum(mt,"d"),qd=until===todayS?"hoje":`em ${dCurta(until)}`;
@@ -1293,6 +1293,8 @@ function render(){scheduleCache();Banco.atualizar();
 }
 const val=t=>t.tipo==="t"?0:(t.tipo==="r"?1:-1)*(+t.valor||0);
 function meter(label,g,o,soft,st,badge){const pc=o?g/o*100:0;return `<div class="meter"><span>${esc(label)}${badge||""}</span><span class="v">${brl.format(g)}${o?` de ${brl.format(o)}`:""}</span><div class="track"><i class="${st||(o?(pc>100?"over":""):"soft")}" style="width:${o?Math.min(pc,100):soft}%"></i></div></div>`}
+/* caixinha zerada vai para o fim da lista (a ordem das outras não muda) */
+const zeroFim=(L,v)=>[...L.filter(x=>Math.abs(v(x))>=0.005),...L.filter(x=>Math.abs(v(x))<0.005)];
 /* balances */
 function saldo(c,until,withPend){
   let s=+c.inicial||0;
@@ -1397,7 +1399,7 @@ function renderContas(){
   const ac=cs.filter(c=>c.tipo!=="caixinha"),bx=cs.filter(c=>c.tipo==="caixinha");
   const tot=(l)=>l.reduce((s,c)=>s+saldo(c,until,false),0);
   $("accs").innerHTML=ac.length?ac.map(box).join("")+`<div class="acc tot"><span><b>Total</b></span><b>${brl.format(tot(ac))}</b></div>`:`<p class="hint">Nenhuma conta configurada.</p>`;
-  $("boxes").innerHTML=bx.length?[...ac.map(c=>c.nome),""].map(o=>{const l=bx.filter(c=>(ac.some(a=>a.nome===c.dono)?c.dono:"")===o);if(!l.length)return "";return `<div class="gh"><span>${o?`Na conta ${esc(o)}`:"Independentes"}</span><span>${brl.format(tot(l))}</span></div>`+l.map(box).join("")}).join("")+`<div class="acc tot"><span><b>Total guardado</b></span><b>${brl.format(tot(bx))}</b></div>`:`<p class="hint">Nenhuma caixinha configurada.</p>`;
+  $("boxes").innerHTML=bx.length?[...ac.map(c=>c.nome),""].map(o=>{let l=bx.filter(c=>(ac.some(a=>a.nome===c.dono)?c.dono:"")===o);if(!l.length)return "";l=zeroFim(l,c=>saldo(c,until,false));return `<div class="gh"><span>${o?`Na conta ${esc(o)}`:"Independentes"}</span><span>${brl.format(tot(l))}</span></div>`+l.map(box).join("")}).join("")+`<div class="acc tot"><span><b>Total guardado</b></span><b>${brl.format(tot(bx))}</b></div>`:`<p class="hint">Nenhuma caixinha configurada.</p>`;
   const ed=$("accedit");
   if(!ed.contains(document.activeElement))ed.innerHTML=cs.map((c,i)=>`<div class="accedit" data-i="${i}"><input class="nm" data-f="nome" value="${esc(c.nome)}" aria-label="Nome"><select data-f="tipo" aria-label="Tipo"><option value="conta"${c.tipo!=="caixinha"?" selected":""}>Conta</option><option value="caixinha"${c.tipo==="caixinha"?" selected":""}>Caixinha</option></select><select data-f="dono" aria-label="Pertence a"${c.tipo==="caixinha"?"":" disabled"}><option value="">${c.tipo==="caixinha"?"Independente":"—"}</option>${cs.filter(x=>x.tipo!=="caixinha").map(x=>`<option${c.dono===x.nome?" selected":""}>${esc(x.nome)}</option>`).join("")}</select><input data-f="inicial" inputmode="decimal" value="${(+c.inicial||0).toLocaleString("pt-BR",{minimumFractionDigits:2})}" aria-label="Saldo inicial" style="text-align:right"><input data-f="desde" type="date" value="${esc(c.desde)}" aria-label="Desde"><button class="mini" data-rm="${i}" aria-label="Remover">✕</button></div>`).join("");
   const rs=(cfg.recs||[]).filter(r=>r.ativo);$("recn").textContent=rs.length?`· ${rs.length}`:"";
