@@ -5,7 +5,7 @@
 // A IA usa o mesmo segredo ANTHROPIC_API_KEY da função "voz".
 // Segurança: só responde para quem está logado no app E está no segredo BANCO_USUARIOS (ou é membro dessa conta, na tabela
 // "membros", como a Tainá; o membro só recebe os bancos marcados como dele); só o site do app pode chamar pelo navegador (CORS);
-// no Pluggy só lê os dados e pede a atualização das conexões (PATCH /items, o mesmo "atualizar" do painel); nunca pagamento ou transferência.
+// só faz leituras no Pluggy (GET), nunca pagamento ou transferência.
 // Avisos no celular (Web Push): o agendador do Supabase (pg_cron, ver supabase/avisos.sql) chama esta função de hora em hora com
 // {acao:"cron"} e o código secreto guardado em app_segredos; ela busca os bancos e avisa os aparelhos inscritos (push_inscricoes)
 // sobre os movimentos novos. As chaves dos avisos (VAPID) são criadas aqui na primeira vez e ficam em app_segredos, que ninguém
@@ -45,13 +45,6 @@ async function get(path: string) {
   if (!r.ok) { console.error("Pluggy", path.split("?")[0], r.status, (await r.text()).slice(0, 300)); throw new Error(`o Pluggy respondeu ${r.status}`); }
   return r.json();
 }
-// pede ao Pluggy para buscar de novo no banco (não mexe em dinheiro; é o mesmo "atualizar" do painel do Pluggy)
-async function atualiza(item: string) {
-  try {
-    const r = await fetch(`${API}/items/${item}`, { method: "PATCH", headers: { "X-API-KEY": await pluggyKey(), "Content-Type": "application/json" }, body: "{}" });
-    if (!r.ok) console.error("Pluggy atualizar", item.slice(0, 8), r.status, (await r.text()).slice(0, 300));
-  } catch (e) { console.error("Pluggy atualizar", item.slice(0, 8), (e as Error).message); }
-}
 const dia = (s: unknown) => (typeof s === "string" ? s.slice(0, 10) : "");
 const ehId = (s: string) => /^[0-9a-f-]{20,40}$/i.test(s);
 
@@ -61,10 +54,6 @@ async function buscar(itens: string[], desde: string, comInvest = true) {
     try {
       const it = await get(`/items/${item}`);
       conexoes.push({ id: item, banco: it.connector?.name || "", status: it.status || "", erro: it.error?.message || it.statusDetail?.message || "", atualizado: it.lastUpdatedAt || it.updatedAt || "" });
-      // o Pluggy (conta de teste/desenvolvimento) não atualiza as conexões sozinho: sem isto os dados ficam parados no dia em que
-      // o banco foi conectado. Se a última atualização tem mais de 12 horas, pede uma nova (a busca seguinte já vem com os dados novos).
-      const ult = Date.parse(it.lastUpdatedAt || it.updatedAt || "") || 0;
-      if (!["UPDATING", "LOGIN_ERROR", "WAITING_USER_INPUT"].includes(it.status) && Date.now() - ult > 12 * 3600_000) await atualiza(item);
       // caixinhas, cofrinhos e outros investimentos (só o saldo; se o banco não informar, segue sem eles)
       if (comInvest) try {
         const iv = await get(`/investments?itemId=${item}`);
