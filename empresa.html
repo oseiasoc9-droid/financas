@@ -1503,7 +1503,7 @@ function updPrev(){const P=$("fprev");P.hidden=true;if(fTipo==="venda"&&$("vbrut
 $("fbody").addEventListener("input",e=>{if(e.target.id==="vtaxa")e.target.dataset.manual=e.target.value.trim()?"1":"";updPrev()});
 $("fbody").addEventListener("change",e=>{if(e.target.id==="vprod"){const p=prodOf(e.target.value);if(p&&p.plat)$("vplat").value=p.plat}updPrev()});
 function closeForm(){$("ov").hidden=true;editing=null}
-$("fcancel").onclick=closeForm;$("ov").addEventListener("click",e=>{if(e.target===$("ov"))closeForm()});
+$("fcancel").onclick=closeForm;/* janela só fecha ao tocar fora se o toque começou e terminou fora dela, e nada foi preenchido (arrastar para selecionar texto ou mexer no teclado do celular fechava a janela) */const foraFecha=(ov,fechar)=>{let ini=null;ov.addEventListener("pointerdown",e=>{ini=e.target},true);const mx=()=>{ov.dataset.mexeu="1"};ov.addEventListener("input",mx,true);ov.addEventListener("change",mx,true);new MutationObserver(()=>{if(getComputedStyle(ov).display==="none"){delete ov.dataset.mexeu;ini=null}}).observe(ov,{attributes:true,attributeFilter:["class","hidden"]});ov.addEventListener("click",e=>{const ok=e.target===ov&&ini===ov&&!ov.dataset.mexeu;ini=null;if(ok)fechar()})};foraFecha($("ov"),closeForm);
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("ov").hidden)closeForm()});
 const need=(cond,msg)=>{if(!cond)throw new Error(msg)};
 $("fsave").onclick=async()=>{const btn=$("fsave");try{$("ferr").textContent="";const t0=editing;const base=t0?{...t0}:{id:uid("t")};let list=[];
@@ -1586,7 +1586,7 @@ $("ibody").addEventListener("change",async e=>{const x=e.target,D=IMP.data;$("ie
  if(x.id==="ifile"&&x.files[0]){try{const p=impParse(await impRead(x.files[0]));IMP.data={...p,cnpj:iCnpjDono(p.dono),map:{},newc:{},sel:null,delman:false};IMP.plat="";impRender()}catch(err){$("ierr").textContent=err.message}return}
  if(!D)return;if(x.dataset.ip!=null)D.map[D.names[+x.dataset.ip]]=x.value;else if(x.dataset.ic!=null)D.newc[D.names[+x.dataset.ic]]=x.value;else if(x.dataset.im)D.sel[x.dataset.im]=x.checked;else if(x.id==="idelman")D.delman=x.checked;else if(x.id==="iplat")IMP.plat=x.value;impRender()});
 function closeImport(){$("iov").hidden=true;IMP.data=null}
-$("icancel").onclick=closeImport;$("iov").addEventListener("click",e=>{if(e.target===$("iov"))closeImport()});
+$("icancel").onclick=closeImport;foraFecha($("iov"),closeImport);
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("iov").hidden)closeImport()});
 $("impbtn").onclick=openImport;
 $("jimpbtn").onclick=()=>openJsonImport();

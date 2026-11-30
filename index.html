@@ -1623,7 +1623,7 @@ $("form").addEventListener("submit",async e=>{
 });
 $("td").onclick=()=>setTipo("d");$("tr").onclick=()=>setTipo("r");
 $("cancel").onclick=closeForm;
-for(const id of ["ov","iov","tov","dov","pov"])$(id).addEventListener("click",e=>{if(e.target===$(id))$(id).classList.remove("on")});
+/* janela só fecha ao tocar fora se o toque começou e terminou fora dela, e nada foi preenchido (arrastar para selecionar texto ou mexer no teclado do celular fechava a janela) */const foraFecha=(ov,fechar)=>{let ini=null;ov.addEventListener("pointerdown",e=>{ini=e.target},true);const mx=()=>{ov.dataset.mexeu="1"};ov.addEventListener("input",mx,true);ov.addEventListener("change",mx,true);new MutationObserver(()=>{if(getComputedStyle(ov).display==="none"){delete ov.dataset.mexeu;ini=null}}).observe(ov,{attributes:true,attributeFilter:["class","hidden"]});ov.addEventListener("click",e=>{const ok=e.target===ov&&ini===ov&&!ov.dataset.mexeu;ini=null;if(ok)fechar()})};for(const id of ["ov","iov","tov","dov","pov"])foraFecha($(id),id==="ov"?closeForm:()=>$(id).classList.remove("on"));
 document.addEventListener("keydown",e=>{if(e.key==="Escape")for(const id of ["ov","iov","tov","dov","pov"])$(id).classList.remove("on")});
 $("add").onclick=()=>openForm();
 
