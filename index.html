@@ -779,7 +779,8 @@ function desenha(){if(!el||el.hidden||!doc){conta();return}
 const FRASES=["Gastou de novo, foi? 🙄", "Você não se cansa, né? 😏", "O dinheiro mal chegou e já está de partida... 🫠", "Nem vou perguntar o que foi dessa vez. 🤨", "O salário está tendo uma vida bem difícil por aqui. 😮‍💨", "Eu trabalhando e você contribuindo para o PIB. 👀", "Mais umas comprinhas inocentes, imagino. 🤭", "A conta bancária não tem um dia de paz. 😩", "Você tem um talento impressionante para encontrar onde gastar. 🤦‍♂️", "E eu achando que dessa vez a gente ia economizar... 🤡", "O dinheiro entrou, fez um passeio e não voltou. 🥲", "Já estou até com medo de abrir esses lançamentos. 😬", "A patroa atacou novamente. 🫡", "O cartão deve estar pedindo férias. 🥴", "Você chama isso de comprinhas? Eu chamo de movimentação suspeita. 🧐", "Pelo menos alguém está aproveitando o dinheiro. 😑", "Eu nem vi esse dinheiro direito... 🫣", "A economia doméstica acaba de sofrer mais um golpe. 💸", "Não é possível que você tenha encontrado mais coisas para comprar. 😶", "O orçamento mandou lembranças. Não muito felizes. 🫤", "Você e sua mania de não deixar saldo parado. 🙃", "Mais gastos? Que novidade maravilhosa. 😒", "Se depender de você, o dinheiro não envelhece na conta. 🏃", "Aparentemente, hoje foi dia de passar o cartão sem dó. 😬", "Estou começando a achar que esse app foi uma péssima ideia para você. 😏"];
 function frase(){let u=-1;try{u=+(localStorage.getItem("financas-frase")||-1)}catch(e){}let i=Math.floor(Math.random()*FRASES.length);if(i===u)i=(i+1)%FRASES.length;try{localStorage.setItem("financas-frase",String(i))}catch(e){}return FRASES[i]}
 let swOk=!("serviceWorker" in navigator),swNova=false;
-function lembrete(){if(!swOk){if(window.swPronto)window.swPronto.then(v=>{swOk=true;swNova=!v;lembrete()});else swOk=true;if(!swOk)return}if(swNova)return;
+/* versão nova chegando: espera a recarga; se ela não vier em 5 s (ex.: a pessoa demorou digitando a senha e a página não recarrega), mostra assim mesmo */
+function lembrete(){if(!swOk){if(window.swPronto)window.swPronto.then(v=>{swOk=true;swNova=!v;if(swNova)setTimeout(()=>{swNova=false;lembrete()},5000);lembrete()});else swOk=true;if(!swOk)return}if(swNova)return;
   const k="financas-banco-lembrete-"+P.lado;let ja=false;try{ja=sessionStorage.getItem(k)==="1"}catch(e){}if(ja||(el&&!el.hidden))return;
   const L=doc?fila().out:[];if(!L.length)return;
   const tv=document.getElementById("trava");if(tv&&!tv.hidden){setTimeout(lembrete,800);return}
@@ -804,7 +805,7 @@ return {
     /* aberto pelo toque no aviso do celular (?bancos=1): abre a caixa */
     if(/[?&]bancos=1/.test(location.search)){try{const u=new URL(location.href);u.searchParams.delete("bancos");history.replaceState(null,"",u.pathname+u.search+u.hash)}catch(e){}abre()}
     estadoAvisos();carregaMembros();
-    try{await ler();await confere();conta();await buscar(false);conta();lembrete()}catch(e){}},
+    try{await ler();await confere();conta();lembrete();/* já com o que estava salvo, sem esperar o banco responder */await buscar(false);conta();lembrete()}catch(e){}},
   /* depois do login: de quem são os dados. Membro (tabela "membros") usa os do dono; os outros, os próprios.
      Devolve {id: dono dos dados, email, eu: id de quem entrou}. Sem internet, usa o último que deu certo. */
   async quem(sb,u){if(!sb||!u||u.eu)return u;const k="financas-dono-"+u.id;let d=ls.get(k)||"";
