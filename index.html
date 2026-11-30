@@ -1259,12 +1259,12 @@ const bancoPessoal={lado:"p",sb:()=>sb,user:()=>user,
   nomeAlvo:a=>(a.startsWith("card:")?"Cartão ":"Conta ")+a.slice(a.indexOf(":")+1),
   /* rendimento (o MP paga pelo dinheiro na conta e nas caixinhas): a lista é só para onde ele vai, cada conta e cada caixinha */
   cats:(saida,x)=>x&&ehRend(x)?(cfg.contas||[]).map(c=>["rd:"+c.nome,c.nome]):[...cats(saida?"d":"r").map(c=>[c,c]),...caixinhas().map(c=>["tr:"+c.nome,(saida?"Guardar em ":"Resgatar de ")+c.nome])],
-  padrao:x=>ehRend(x)?"rd:"+x.alvo.slice(6):"",
-  /* guardar ou resgatar dinheiro de caixinha (ex.: MP "Dinheiro reservado IPVA" / "Dinheiro retirado IPVA") vira transferência sozinho */
+  /* guardar ou resgatar dinheiro de caixinha (ex.: MP "Dinheiro reservado IPVA" / "Dinheiro retirado IPVA") já vem com a caixinha escolhida,
+     mas espera o toque em Lançar (desde 30/11/2026: lançar sozinho duplicou quando a fatura já tinha sido paga com o dinheiro da caixinha) */
+  padrao:x=>{if(ehRend(x))return "rd:"+x.alvo.slice(6);if(!x.alvo.startsWith("conta:"))return "";const c=caixinhaDoBanco(x.alvo.slice(6),x.t.desc);return c?"tr:"+c.nome:""},
   /* Pix que chega da empresa (ex.: MP "Pix recebido INFOPRO DIGITAL") é o pró-labore: entra sozinho como receita "Pró-labore" na conta que recebeu.
      Se já foi lançado à mão, o app liga com ele antes (mesma conta, mesmo valor, até 3 dias) e não duplica */
-  auto:x=>{if(!x.alvo.startsWith("conta:"))return null;if(!x.saida&&PROLAB_DE.test(semAcento(`${x.t.desc} ${x.t.raw||""}`)))return {desc:"Pró-labore",cat:"Pró-labore"};
-    const c=caixinhaDoBanco(x.alvo.slice(6),x.t.desc);return c?{desc:"Transferência",cat:"tr:"+c.nome}:null},
+  auto:x=>x.alvo.startsWith("conta:")&&!x.saida&&PROLAB_DE.test(semAcento(`${x.t.desc} ${x.t.raw||""}`))?{desc:"Pró-labore",cat:"Pró-labore"}:null,
   /* conferência com o banco: saldo do app, caixinhas da conta, rendimento separado pelo saldo e acerto pelo banco */
   saldoConta:(nome,ate)=>{const c=(cfg.contas||[]).find(c=>c.nome===nome);return c?r2(saldo(c,ate||todayS,false)):null},
   caixinhasDe:nome=>caixinhas().filter(c=>c.dono===nome).map(c=>({nome:c.nome,saldo:r2(saldo(c,todayS,false))})),
