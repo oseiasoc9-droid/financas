@@ -1791,7 +1791,7 @@ $("exp").onclick=()=>{const a=document.createElement("a");a.href=URL.createObjec
 /* ---------- navegação e início ---------- */
 $("prev").onclick=()=>{cur=cur.m?{y:cur.y,m:cur.m-1}:{y:cur.y-1,m:11};render()};
 $("next").onclick=()=>{cur=cur.m<11?{y:cur.y,m:cur.m+1}:{y:cur.y+1,m:0};render()};
-addEventListener("hashchange",()=>{render();scrollTo(0,0)});
+addEventListener("hashchange",()=>{render();const t0=()=>scrollTo(0,0);t0();requestAnimationFrame(()=>{t0();requestAnimationFrame(t0)})});
 const temaSet=claro=>{if(claro)document.documentElement.dataset.theme="light";else delete document.documentElement.dataset.theme;$("tema").textContent=claro?"🌙":"☀️";try{localStorage.setItem("financas-tema",claro?"claro":"escuro")}catch(e){}};
 temaSet(document.documentElement.dataset.theme==="light");$("tema").onclick=()=>temaSet(document.documentElement.dataset.theme!=="light");
 function normCfg(c){const o={...clone(DEF_CFG),...(c||{})};delete o.kind;for(const k of Object.keys(DEF_CFG))if(!Array.isArray(o[k]))o[k]=clone(DEF_CFG[k]);for(const c of o.cnpjs){if(c.prol==null)c.prol=c.regime==="mei"?0:1621;if(c.inssPct==null)c.inssPct=11}return o}
