@@ -537,10 +537,13 @@ const r2b=v=>Math.round(v*100)/100;
 function conferencia(){if(!P||!P.saldoConta||!dados||!doc)return [];const {out,rend}=fila(),R=[],h=hoje();
   for(const c of dados.contas||[]){const k=doc.contas[c.id];if(c.tipo==="CREDIT"||!k||k.lado!==P.lado||!k.alvo||!k.alvo.startsWith("conta:")||!meu(c.id)||c.saldo==null||!isFinite(+c.saldo))continue;
     let ate="";for(const t of dados.txs||[])if(t.acc===c.id&&t.data&&t.data<=h&&t.data>ate)ate=t.data;ate=ate||h;
-    const nome=k.alvo.slice(6),app=P.saldoConta(nome,ate);if(app==null)continue;
+    const nome=k.alvo.slice(6);let app=P.saldoConta(nome,ate);if(app==null)continue;
     const f=out.filter(x=>x.t.acc===c.id&&!x.av),fs=f.reduce((s,x)=>s+(x.saida?-x.valor:x.valor),0),rd=rend.filter(x=>x.t.acc===c.id),rs=r2b(rd.reduce((s,x)=>s+x.valor,0));
-    const dif=r2b(+c.saldo-app-fs),ok=Math.abs(dif)<0.01&&!rd.length,auto=rd.length>0&&dif>=-0.005&&dif<=rs+0.01;
-    R.push({id:c.id,nome,banco:r2b(+c.saldo),app:r2b(app),ate,nf:f.length,fs:r2b(fs),rd,rs,dif,ok,auto,cxs:P.caixinhasDe?P.caixinhasDe(nome):[]})}
+    /* o banco às vezes já tem no saldo um movimento que ainda não mandou na lista (ou foi lançado com a data de hoje):
+       se o saldo do app de HOJE bate com o do banco, confere (antes o aviso ficava e o "Acertar" descontava de novo) */
+    if(ate<h&&Math.abs(+c.saldo-app-fs)>=0.01){const ah=P.saldoConta(nome,h);if(ah!=null&&Math.abs(+c.saldo-ah-fs)<0.01){app=ah;ate=h}}
+    const dif=r2b(+c.saldo-app-fs),ign=((doc.ignC||{})[P.lado+":"+c.id]||{}).dif,ok=(Math.abs(dif)<0.01||(ign!=null&&Math.abs(ign-dif)<0.01&&Math.abs(dif)>=0.01))&&!rd.length,auto=rd.length>0&&dif>=-0.005&&dif<=rs+0.01;
+    R.push({id:c.id,nome,banco:r2b(+c.saldo),app:r2b(app),ate,nf:f.length,fs:r2b(fs),rd,rs,dif,ok,ign:ok&&Math.abs(dif)>=0.01,auto,cxs:P.caixinhasDe?P.caixinhasDe(nome):[]})}
   return R}
 const divergentes=()=>conferencia().filter(r=>!r.ok&&!r.auto);
 /* rendimento: entra na conta só a parte que o saldo do banco mostra; o que sobrou rendeu dentro das caixinhas (o MP não manda o saldo delas) */
@@ -557,6 +560,9 @@ async function acerta(id){const r=conferencia().find(x=>x.id===id);if(!r||!P.ace
   /* rendimentos ainda não separados entram junto no acerto (o saldo do banco já tem eles) */
   try{if(r.rd.length)await muda(b=>{for(const x of r.rd)if(!b.feito[x.t.id])b.feito[x.t.id]={s:"r",t:"",d:hoje()}});
     await P.acertar(r.nome,r.dif,r.ate);aviso(`${r.nome} acertada pelo saldo do banco`)}catch(e){aviso(e.message||String(e))}desenha()}
+/* ignorar: a pessoa sabe o motivo da diferença; o aviso some enquanto a diferença for exatamente essa (mudou, volta a aparecer) */
+async function ignC(id,volta){const r=conferencia().find(x=>x.id===id);if(!r)return;
+  try{await muda(b=>{b.ignC=b.ignC||{};if(volta)delete b.ignC[P.lado+":"+id];else b.ignC[P.lado+":"+id]={dif:r.dif,d:hoje()}})}catch(e){aviso(e.message||String(e))}desenha()}
 /* caixinhas: a pessoa digita o saldo que vê no app do banco; o app compara com o dele */
 let cxEd="";const ck2=n=>P.lado+":"+n;
 const cxDe=n=>{for(const r of conferencia())for(const x of r.cxs)if(x.nome===n)return x;return null};
@@ -571,8 +577,9 @@ function htmlConf(){const R=conferencia();if(!R.length)return "";
   let h=`<div class="bk-sec">Conferência com o banco</div><div class="bk-cf">`;
   for(const r of R){const pend=r.nf?` (+ ${brl(r.fs)} na caixa para confirmar)`:"";
     h+=`<div class="bk-c"><span><b style="font-weight:600">${esc(r.nome)}</b><small>No banco ${brl(r.banco)} · no app ${brl(r.app)}${pend}${r.ate<hoje()?` · até ${br(r.ate)}, último dia que o banco mandou`:""}</small></span>`;
-    if(r.ok||r.auto)h+=`<span class="bk-b ok">confere</span></div>`;
-    else{const mais=r.dif<0;h+=`<span class="bk-b out">diferença ${brl(Math.abs(r.dif))}</span><div class="bk-ac"><p>${mais?`O app tem ${brl(-r.dif)} a mais que o banco: algo foi lançado em dobro, ou uma saída ficou de fora.`:`O banco tem ${brl(r.dif)} a mais que o app: falta lançar uma entrada, ou uma saída foi lançada a mais.`}${r.rs?` Inclui ${brl(r.rs)} de rendimentos que ainda não entraram.`:""} Se você lançou algo que o banco ainda não mandou, espere a próxima atualização.${r.nf?" Confirme antes os lançamentos deste banco que estão logo abaixo.":""}</p>${P.acertar&&!r.nf?`<button data-acerta="${esc(r.id)}">Acertar o app pelo banco</button>`:""}</div></div>`}
+    if(r.ign)h+=`<span class="bk-b pend">diferença ${brl(Math.abs(r.dif))} ignorada</span><div class="bk-ac"><button data-igv="${esc(r.id)}">Voltar a avisar</button></div></div>`;
+    else if(r.ok||r.auto)h+=`<span class="bk-b ok">confere</span></div>`;
+    else{const mais=r.dif<0;h+=`<span class="bk-b out">diferença ${brl(Math.abs(r.dif))}</span><div class="bk-ac"><p>${mais?`O app tem ${brl(-r.dif)} a mais que o banco: algo foi lançado em dobro, ou uma saída ficou de fora.`:`O banco tem ${brl(r.dif)} a mais que o app: falta lançar uma entrada, ou uma saída foi lançada a mais.`}${r.rs?` Inclui ${brl(r.rs)} de rendimentos que ainda não entraram.`:""} Se você lançou algo que o banco ainda não mandou, espere a próxima atualização.${r.nf?" Confirme antes os lançamentos deste banco que estão logo abaixo.":""}</p>${P.acertar&&!r.nf?`<button data-acerta="${esc(r.id)}">Acertar o app pelo banco</button>`:""}<button data-igc="${esc(r.id)}">Ignorar esta diferença</button></div></div>`}
     const rr=(doc.rend||{})[P.lado+":"+r.nome];if(rr&&rr.cx>=0.01&&rr.d>=somaD(hoje(),-3))h+=`<p class="bk-m" style="margin:0 0 8px;font-size:13px">Rendimentos de ${br(rr.d)}: ${rr.conta>=0.01?`${brl(rr.conta)} ficaram na conta e `:""}${brl(rr.cx)} renderam nas caixinhas. Confira o saldo delas.</p>`;
     for(const x of r.cxs){const c=(doc.conf||{})[ck2(x.nome)],d=c&&c.d===hoje()?r2b(c.v-x.saldo):null;
       h+=`<div class="bk-c bk-cx"><span>${esc(x.nome)}<small>No app ${brl(x.saldo)}${c?` · conferida em ${br(c.d)}`:" · ainda não conferida"}</small></span>`;
@@ -663,7 +670,7 @@ function ui(){if(el)return el;el=document.createElement("div");el.id="banco";el.
     if(a.x!==undefined)fecha();else if(a.menu!==undefined){menu=true;desenha()}else if(a.smx!==undefined){menu=false;desenha()}else if(a.aba){aba=a.aba;menu=false;desenha()}else if(a.ok)lancar([a.ok]);else if(a.fp)essaFatura(a.fp);else if(a.ign)ignorar([a.ign]);
     else if(a.todos!==undefined){const ids=fila().out.filter(x=>!x.fat&&x.alvo&&(el.querySelector(`[data-it="${CSS.escape(x.t.id)}"] [data-cat]`)||{}).value).map(x=>x.t.id);if(ids.length)lancar(ids);else aviso("Nenhum lançamento com categoria escolhida.")}
     else if(a.buscar!==undefined){menu=false;buscar(true)}else if(a.salvar!==undefined)salvaConfig();else if(a.avl!==undefined)ligaAvisos();else if(a.avd!==undefined)desligaAvisos();else if(a.avt!==undefined)testaAvisos();else if(a.desf){desfaz(a.desf)}
-    else if(a.avg!==undefined)avGera();else if(a.avc!==undefined)avCopia();else if(a.acerta)acerta(a.acerta);else if(a.cxc){cxEd=a.cxc;desenha();const i=el.querySelector("#bk-cxv");if(i)i.focus()}else if(a.cxx!==undefined){cxEd="";desenha()}else if(a.cxs)cxSalva(a.cxs);else if(a.cxr)cxRend(a.cxr);else if(a.cxa)cxAcerta(a.cxa)});
+    else if(a.avg!==undefined)avGera();else if(a.avc!==undefined)avCopia();else if(a.acerta)acerta(a.acerta);else if(a.igc)ignC(a.igc);else if(a.igv)ignC(a.igv,1);else if(a.cxc){cxEd=a.cxc;desenha();const i=el.querySelector("#bk-cxv");if(i)i.focus()}else if(a.cxx!==undefined){cxEd="";desenha()}else if(a.cxs)cxSalva(a.cxs);else if(a.cxr)cxRend(a.cxr);else if(a.cxa)cxAcerta(a.cxa)});
   el.addEventListener("change",async e=>{const s=e.target;
     if(s.dataset.avacc){avConta(s.dataset.avacc,s.value);return}
     if(s.dataset.de){const it=s.dataset.de;try{await muda(b=>{b.itemDe=b.itemDe||{};if(s.value)b.itemDe[it]=s.value;else delete b.itemDe[it]});aviso("Salvo")}catch(err){aviso(err.message)}desenha();return}
