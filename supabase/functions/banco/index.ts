@@ -10,6 +10,9 @@
 // {acao:"cron"} e o código secreto guardado em app_segredos; ela busca os bancos e avisa os aparelhos inscritos (push_inscricoes)
 // sobre os movimentos novos. As chaves dos avisos (VAPID) são criadas aqui na primeira vez e ficam em app_segredos, que ninguém
 // lê pelo site. Grava só nas tabelas push_vistos (o que já foi avisado) e push_inscricoes (apaga aparelho que saiu).
+// Avisos capturados no celular (desde 30/11/2026, ver supabase/avisos-celular.sql): o MacroDroid, no Android, manda o texto da
+// notificação do app do banco para esta função com ?aviso=CÓDIGO (código de cada pessoa, gerado no app; aqui só o hash dele).
+// A IA lê valor, loja e conta e grava em banco_avisos; o app mostra na caixa "Para confirmar". Grava em banco_tokens e banco_avisos.
 import Anthropic from "npm:@anthropic-ai/sdk";
 
 // Só o site do app pode chamar a função pelo navegador.
@@ -258,6 +261,10 @@ async function cron() {
       if (/^dinheiro (retirado|reservado|guardado|resgatado)$/.test(nrm(t.desc))) return null; // espelho da caixinha do MP
       return { t, c, saida: cred ? v > 0 : v < 0, valor: Math.round(Math.abs(v) * 100) / 100, item: itemDaConta[t.acc] || "" };
     }).filter(Boolean) as { t: Tx; c: Conta; saida: boolean; valor: number; item: string }[];
+    // o que o celular já capturou da notificação do banco (MacroDroid) não precisa de aviso de novo
+    let avs: { acc: string; valor: number; data: string }[] = [];
+    try { avs = (await db(`banco_avisos?select=acc,valor,data&dono=eq.${q(dono)}&mov=eq.true&em=gte.${q(new Date(Date.now() - 12 * 864e5).toISOString())}`)) || []; } catch (_) { /* sem a tabela ainda */ }
+    const doCel = (x: { t: Tx; valor: number }) => avs.some((a) => a.acc === x.t.acc && Math.abs(+a.valor - x.valor) < 0.011 && Math.abs(Date.parse(a.data + "T12:00") - Date.parse((x.t.compra || x.t.data) + "T12:00")) <= 3 * 864e5);
     // o que já foi avisado (a primeira vez só anota, para não avisar o mês inteiro de uma vez)
     const ja = new Set<string>(), ids = cand.map((x) => x.t.id);
     for (let i = 0; i < ids.length; i += 80) {
@@ -268,7 +275,7 @@ async function cron() {
     const naoVistos = primeira ? [] : cand.filter((x) => !ja.has(x.t.id));
     // compra pendente de cartão com mais de 3 dias que ainda não foi avisada (ex.: as que ficavam escondidas até 30/11/2026):
     // só anota, para não chegar um aviso enorme de uma vez
-    const novos = naoVistos.filter((x) => x.t.st !== "PENDING" || x.t.data >= tres);
+    const novos = naoVistos.filter((x) => (x.t.st !== "PENDING" || x.t.data >= tres) && !doCel(x));
     const anota = [...(primeira ? cand.map((x) => x.t.id).concat("__inicio") : naoVistos.map((x) => x.t.id))].map((tx) => ({ dono, tx }));
     let enviados = 0;
     for (const s of S) {
@@ -287,13 +294,113 @@ async function cron() {
   }
   // limpa o que foi avisado há mais de 4 meses
   await db(`push_vistos?em=lt.${new Date(Date.now() - 120 * 864e5).toISOString()}&tx=neq.__inicio`, { method: "DELETE" });
+  try { await db(`banco_avisos?em=lt.${new Date(Date.now() - 120 * 864e5).toISOString()}`, { method: "DELETE" }); } catch (_) { /* sem a tabela ainda */ }
   return { ok: true, rel };
+}
+
+/* ---------- avisos capturados no celular (MacroDroid, Android) ----------
+   O MacroDroid manda o texto da notificação do app do banco para esta função, com o código da pessoa no endereço (?aviso=CÓDIGO).
+   A IA lê o texto (valor, loja, entrada ou saída, de qual conta do banco) e o aviso fica em banco_avisos. O app mostra na caixa
+   "Para confirmar"; quando o Pluggy trouxer o mesmo movimento depois, o app liga os dois e não duplica. */
+const sha = async (s: string) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(s)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+async function novoToken(user: string, dono: string) {
+  const tok = b64u(crypto.getRandomValues(new Uint8Array(24)));
+  await db(`banco_tokens?user_id=eq.${q(user)}`, { method: "DELETE" }); // um código por pessoa: o novo apaga o antigo
+  await db("banco_tokens", { method: "POST", body: JSON.stringify([{ hash: await sha(tok), user_id: user, dono }]) });
+  return tok;
+}
+const SYS_AVISO = `Você lê notificações de apps de banco no celular de uma família brasileira e diz se é um movimento de dinheiro que já aconteceu.
+mov = true só para compra aprovada (cartão de crédito ou débito), Pix enviado ou recebido, transferência, boleto pago, saque ou depósito.
+mov = false para compra recusada ou negada, aviso de fatura (fechou, vence, disponível), limite, propaganda, código de segurança, login, lembrete, agendamento futuro, rendimento sem valor, ou se não houver valor.
+saida = true quando o dinheiro sai (compra, Pix enviado, pagamento); false quando entra (Pix recebido, estorno, depósito).
+valor: em reais, número positivo (ex.: 45.9). Se a compra for em outra moeda e a notificação não disser o valor em reais, use o valor que aparece.
+loja: nome do estabelecimento ou da pessoa, como está no texto, sem códigos (vazio se não houver).
+desc: descrição CURTA e clara de 1 a 4 palavras com inicial maiúscula (ex.: "Padaria", "Posto de gasolina", "Pix para Maria", "Pix de João").
+tipo: "cartao" (compra no cartão de crédito), "debito", "pix", "boleto" ou "outro".
+data: AAAA-MM-DD se a notificação disser o dia; senão vazio.
+conta: o id da conta da lista que recebeu o movimento (pelo banco/app, final do cartão, PJ ou pessoal, crédito = cartão de crédito, Pix/débito = conta). Vazio se não der para saber.`;
+async function lerAviso(texto: string, contas: { id: string; txt: string }[]) {
+  const key = Deno.env.get("ANTHROPIC_API_KEY");
+  if (!key) throw new Error("sem chave da IA");
+  const schema = {
+    type: "object",
+    properties: {
+      mov: { type: "boolean" }, saida: { type: "boolean" }, valor: { type: "number" }, loja: { type: "string" }, desc: { type: "string" },
+      tipo: { type: "string", enum: ["cartao", "debito", "pix", "boleto", "outro"] }, data: { type: "string" }, conta: { type: "string" },
+    },
+    required: ["mov", "saida", "valor", "loja", "desc", "tipo", "data", "conta"], additionalProperties: false,
+  };
+  const client = new Anthropic({ apiKey: key, maxRetries: 1, timeout: 20_000 });
+  const r = await client.messages.create({
+    model: "claude-haiku-5-5",
+    max_tokens: 800,
+    system: SYS_AVISO,
+    output_config: { effort: "low", format: { type: "json_schema", schema } },
+    messages: [{ role: "user", content: `Hoje: ${new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10)}\nContas do banco:\n${contas.map((c) => `${c.id} = ${c.txt}`).join("\n") || "(nenhuma)"}\n\nNotificação (app, título e texto):\n"""${texto}"""` }],
+  } as Anthropic.MessageCreateParamsNonStreaming);
+  const t = r.content.find((c) => c.type === "text");
+  if (!t || t.type !== "text") throw new Error("sem resposta da IA");
+  return JSON.parse(t.text) as { mov: boolean; saida: boolean; valor: number; loja: string; desc: string; tipo: string; data: string; conta: string };
+}
+async function receberAviso(req: Request, tok: string) {
+  const hs = await sha(tok);
+  const t = ((await db(`banco_tokens?select=user_id,dono&hash=eq.${hs}`)) || [])[0];
+  if (!t) return json({ erro: "código errado" }, 403);
+  // o texto pode vir como JSON ({app, titulo, texto}), como formulário ou como texto puro (o jeito mais simples no MacroDroid)
+  const bruto = (await req.text()).slice(0, 4000);
+  let app = "", texto = bruto;
+  try { const j = JSON.parse(bruto); if (j && typeof j === "object") { app = String(j.app || ""); texto = [j.titulo, j.texto].filter(Boolean).map(String).join("\n") || bruto; } }
+  catch { if (/^[\w.]+=/.test(bruto) && bruto.includes("=")) { const f = new URLSearchParams(bruto); if (f.get("texto")) { app = f.get("app") || ""; texto = [f.get("titulo"), f.get("texto")].filter(Boolean).join("\n"); } } }
+  const u = new URL(req.url);
+  app = (app || u.searchParams.get("app") || "").slice(0, 80).trim();
+  texto = texto.replace(/\r/g, "").trim().slice(0, 1500);
+  if (!texto) return json({ erro: "texto vazio" }, 400);
+  await db(`banco_tokens?hash=eq.${hs}`, { method: "PATCH", body: JSON.stringify({ usado: new Date().toISOString() }) });
+  const tudo = (app ? app + "\n" : "") + texto, h = await sha(tudo);
+  // a mesma notificação repetida (o Android às vezes manda de novo) nas últimas 3 horas fica de fora
+  const desde = new Date(Date.now() - 3 * 3600e3).toISOString();
+  if (((await db(`banco_avisos?select=id&dono=eq.${q(t.dono)}&hash=eq.${h}&em=gte.${q(desde)}`)) || []).length) return json({ ok: true, repetido: true });
+  // proteção de custo: no máximo 80 avisos por hora por pessoa
+  const hora = new Date(Date.now() - 3600e3).toISOString();
+  if (((await db(`banco_avisos?select=id&user_id=eq.${q(t.user_id)}&em=gte.${q(hora)}`)) || []).length >= 80) return json({ erro: "avisos demais nesta hora" }, 429);
+  const base = { dono: t.dono, user_id: t.user_id, app, texto, hash: h };
+  // sem nenhum valor em dinheiro no texto, nem chama a IA (propaganda, código de segurança etc.)
+  if (!/\d[\d.]*,\d{2}|\d\.\d{2}\b|R\$\s*\d/.test(texto)) {
+    await db("banco_avisos", { method: "POST", body: JSON.stringify([{ ...base, mov: false }]) });
+    return json({ ok: true, mov: false });
+  }
+  // contas do banco que a pessoa pode usar (o membro, como a Tainá, só as marcadas como dela)
+  const b = await docBanco(t.dono), cs = (b.contas || {}) as Record<string, Conta & { banco?: string; num?: string; item?: string }>, de = (b.itemDe || {}) as Record<string, string>;
+  // cada celular só manda os avisos do dono dele: o da Tainá só as contas marcadas como dela (Bancos › Conexões › De quem é),
+  // o do Oseias só as que não são de outro login. Assim "Mercado Pago" vira MP Tainá no celular dela e MP Oseias no dele.
+  const donoDe = (item: string) => de[item] || t.dono;
+  const lista = Object.entries(cs).filter(([, c]) => c.lado && c.lado !== "x" && c.alvo && (!c.item || donoDe(c.item) === t.user_id)).map(([id, c]) => ({ id, c }));
+  const contas = lista.map(({ id, c }) => ({
+    id, txt: `${c.banco || ""} · ${c.tipo === "CREDIT" ? "cartão de crédito" : "conta"}${c.num ? " final " + String(c.num).slice(-4) : ""} · ${c.lado === "e" ? "Empresa (PJ)" : "Pessoal"} · no app: ${String(c.alvo || "").replace(/^\w+:/, "")}`,
+  }));
+  let r;
+  try { r = await lerAviso(tudo, contas); } catch (e) {
+    console.error("aviso IA", (e as Error).message);
+    await db("banco_avisos", { method: "POST", body: JSON.stringify([{ ...base, mov: false, tipo: "erro" }]) });
+    return json({ erro: "a IA não respondeu" }, 502);
+  }
+  const valor = Math.round(Math.abs(+r.valor || 0) * 100) / 100, mov = !!r.mov && valor >= 0.01;
+  const data = /^\d{4}-\d{2}-\d{2}$/.test(r.data) ? r.data : new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
+  const acc = contas.some((c) => c.id === r.conta) ? r.conta : "";
+  await db("banco_avisos", { method: "POST", body: JSON.stringify([{ ...base, mov, saida: !!r.saida, valor, loja: String(r.loja || "").slice(0, 80), descr: String(r.desc || "").slice(0, 60), tipo: r.tipo, data, acc }]) });
+  return json({ ok: true, mov, valor, loja: r.loja, conta: acc ? "ok" : "?" });
 }
 
 Deno.serve(async (req) => {
   cors(req);
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ erro: "use POST" }, 405);
+  // aviso do celular (MacroDroid): o código da pessoa vem no endereço (?aviso=...) ou no cabeçalho x-aviso, sem login
+  const avTok = new URL(req.url).searchParams.get("aviso") || req.headers.get("x-aviso") || "";
+  if (avTok) {
+    if (avTok.length < 20) return json({ erro: "código errado" }, 403);
+    try { return await receberAviso(req, avTok); } catch (e) { console.error(e); return json({ erro: (e as Error).message }, 500); }
+  }
   // 0) o agendador do Supabase (pg_cron) chama com o código secreto de app_segredos, sem login
   const cronTok = req.headers.get("x-cron") || "";
   if (cronTok) {
@@ -327,6 +434,8 @@ Deno.serve(async (req) => {
     if (b.acao === "categorizar") return json(await categorizar(b));
     // avisos no celular: a chave pública (para inscrever o aparelho) e um aviso de teste para os aparelhos de quem pediu
     if (b.acao === "chave") return json({ chave: (await vapid()).pub });
+    // código para o celular (MacroDroid) mandar os avisos dos bancos: um por pessoa; gerar de novo invalida o anterior
+    if (b.acao === "token") return json({ token: await novoToken(String(quem.id), dono), url: `${sbUrl}/functions/v1/banco` });
     if (b.acao === "testar") {
       const S: Insc[] = (await db(`push_inscricoes?select=endpoint,user_id,dono,p256dh,auth&user_id=eq.${q(String(quem.id))}`)) || [];
       let ok = 0;
