@@ -333,6 +333,14 @@ return api})();
 #banco .bk-cf .bk-c:first-child{border-top:0}
 #banco .bk-cf .bk-c>span small{display:block;color:var(--mute);font-size:12px;margin-top:2px}
 #banco .bk-cf .bk-cx{padding-left:14px}
+#banco .bk-cf .bk-cfh{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:8px;width:100%;padding:12px 0;border-top:1px solid var(--line);cursor:pointer;color:var(--ink,inherit)}
+#banco .bk-cf .bk-cfh:first-child{border-top:0}
+#banco .bk-cf .bk-cfh>span:first-child{flex:1 1 auto;min-width:0}
+#banco .bk-cf .bk-cfh b{font-weight:600}
+#banco .bk-cf .bk-cfh small{display:block;color:var(--mute);font-size:12px;margin-top:2px}
+#banco .bk-cf .bk-cfh i{font-style:normal;font-size:20px;color:var(--mute);transition:transform .2s;line-height:1}
+#banco .bk-cf .bk-cfh.ab i{transform:rotate(90deg)}
+#banco .bk-cf .bk-cfh:focus-visible{outline:2px solid #0a6fc2;outline-offset:2px;border-radius:8px}
 #banco .bk-cf .bk-cx>span:not(.bk-b){flex-basis:180px}
 #banco .bk-cf .bk-ac{flex:1 1 100%;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 #banco .bk-cf .bk-ac p{margin:0;flex:1 1 100%;font-size:13px;color:var(--mute)}
@@ -544,7 +552,7 @@ const r2b=v=>Math.round(v*100)/100;
 function conferencia(){if(!P||!P.saldoConta||!dados||!doc)return [];const {out,rend}=fila(),R=[],h=hoje();
   for(const c of dados.contas||[]){const k=doc.contas[c.id];if(c.tipo==="CREDIT"||!k||k.lado!==P.lado||!k.alvo||!k.alvo.startsWith("conta:")||!meu(c.id)||c.saldo==null||!isFinite(+c.saldo))continue;
     let ate="";for(const t of dados.txs||[])if(t.acc===c.id&&t.data&&t.data<=h&&t.data>ate)ate=t.data;ate=ate||h;
-    const nome=k.alvo.slice(6);let app=P.saldoConta(nome,ate);if(app==null)continue;
+    const nome=k.alvo.slice(6);if(P.oculta&&P.oculta(nome))continue;let app=P.saldoConta(nome,ate);if(app==null)continue;
     const f=out.filter(x=>x.t.acc===c.id&&!x.av),fs=f.reduce((s,x)=>s+(x.saida?-x.valor:x.valor),0),rd=rend.filter(x=>x.t.acc===c.id),rs=r2b(rd.reduce((s,x)=>s+x.valor,0));
     /* o banco às vezes já tem no saldo um movimento que ainda não mandou na lista (ou foi lançado com a data de hoje):
        se o saldo do app de HOJE bate com o do banco, confere (antes o aviso ficava e o "Acertar" descontava de novo) */
@@ -581,13 +589,19 @@ async function cxRend(n){const x=cxDe(n),c=(doc.conf||{})[ck2(n)];if(!x||!c)retu
   try{await P.rendimento(n,v,hoje(),"Rendimento conferido com o saldo do banco");aviso(`Rendimento de ${brl(v)} lançado em ${n}`)}catch(e){aviso(e.message)}setTimeout(desenha,300)}
 async function cxAcerta(n){const x=cxDe(n),c=(doc.conf||{})[ck2(n)];if(!x||!c||!P.acertar)return;
   try{await P.acertar(n,r2b(c.v-x.saldo),hoje());aviso(`${n} acertada pelo saldo do banco`)}catch(e){aviso(e.message)}setTimeout(desenha,300)}
+/* cada conta é uma linha que se toca: aberta, mostra o detalhe e as caixinhas dela (pedido dele, para não ficar muita informação) */
+const cfAb=new Set();
 function htmlConf(){const R=conferencia();if(!R.length)return "";
   let h=`<div class="bk-sec">Conferência com o banco</div><div class="bk-cf">`;
-  for(const r of R){const pend=r.nf?` (+ ${brl(r.fs)} na caixa para confirmar)`:"";
-    h+=`<div class="bk-c"><span><b style="font-weight:600">${esc(r.nome)}</b><small>No banco ${brl(r.banco)} · no app ${brl(r.app)}${pend}${r.ate<hoje()?` · até ${br(r.ate)}, último dia que o banco mandou`:""}</small></span>`;
-    if(r.ign)h+=`<span class="bk-b pend">diferença ${brl(Math.abs(r.dif))} ignorada</span><div class="bk-ac"><button data-igv="${esc(r.id)}">Voltar a avisar</button></div></div>`;
-    else if(r.ok||r.auto)h+=`<span class="bk-b ok">confere</span></div>`;
-    else{const mais=r.dif<0;h+=`<span class="bk-b out">diferença ${brl(Math.abs(r.dif))}</span><div class="bk-ac"><p>${mais?`O app tem ${brl(-r.dif)} a mais que o banco: algo foi lançado em dobro, ou uma saída ficou de fora.`:`O banco tem ${brl(r.dif)} a mais que o app: falta lançar uma entrada, ou uma saída foi lançada a mais.`}${r.rs?` Inclui ${brl(r.rs)} de rendimentos que ainda não entraram.`:""} Se você lançou algo que o banco ainda não mandou, espere a próxima atualização.${r.nf?" Confirme antes os lançamentos deste banco que estão logo abaixo.":""}</p>${P.acertar&&!r.nf?`<button data-acerta="${esc(r.id)}">Acertar o app pelo banco</button>`:""}<button data-igc="${esc(r.id)}">Ignorar esta diferença</button></div></div>`}
+  for(const r of R){const pend=r.nf?` (+ ${brl(r.fs)} na caixa para confirmar)`:"",ab=cfAb.has(r.id);
+    const cxOk=r.cxs.filter(x=>{const c=(doc.conf||{})[ck2(x.nome)];return c&&c.d===hoje()&&Math.abs(c.v-x.saldo)<0.01}).length;
+    const st=r.ign?`<span class="bk-b pend">diferença ignorada</span>`:(r.ok||r.auto?`<span class="bk-b ok">confere</span>`:`<span class="bk-b out">diferença ${brl(Math.abs(r.dif))}</span>`);
+    h+=`<button type="button" class="bk-cfh${ab?" ab":""}" data-cfab="${esc(r.id)}" aria-expanded="${ab}"><span><b>${esc(r.nome)}</b><small>${r.cxs.length?`${r.cxs.length} ${r.cxs.length>1?"caixinhas":"caixinha"}${cxOk?` · ${cxOk} conferida${cxOk>1?"s":""} hoje`:""} · `:""}toque para ${ab?"fechar":"conferir"}</small></span>${st}<i aria-hidden="true">›</i></button>`;
+    if(!ab)continue;
+    h+=`<div class="bk-c"><span><small>No banco ${brl(r.banco)} · no app ${brl(r.app)}${pend}${r.ate<hoje()?` · até ${br(r.ate)}, último dia que o banco mandou`:""}</small></span>`;
+    if(r.ign)h+=`<div class="bk-ac"><p>Diferença de ${brl(Math.abs(r.dif))} ignorada.</p><button data-igv="${esc(r.id)}">Voltar a avisar</button></div></div>`;
+    else if(r.ok||r.auto)h+=`</div>`;
+    else{const mais=r.dif<0;h+=`<div class="bk-ac"><p>${mais?`O app tem ${brl(-r.dif)} a mais que o banco: algo foi lançado em dobro, ou uma saída ficou de fora.`:`O banco tem ${brl(r.dif)} a mais que o app: falta lançar uma entrada, ou uma saída foi lançada a mais.`}${r.rs?` Inclui ${brl(r.rs)} de rendimentos que ainda não entraram.`:""} Se você lançou algo que o banco ainda não mandou, espere a próxima atualização.${r.nf?" Confirme antes os lançamentos deste banco que estão acima.":""}</p>${P.acertar&&!r.nf?`<button data-acerta="${esc(r.id)}">Acertar o app pelo banco</button>`:""}<button data-igc="${esc(r.id)}">Ignorar esta diferença</button></div></div>`}
     const rr=(doc.rend||{})[P.lado+":"+r.nome];if(rr&&rr.cx>=0.01&&rr.d>=somaD(hoje(),-3))h+=`<p class="bk-m" style="margin:0 0 8px;font-size:13px">Rendimentos de ${br(rr.d)}: ${rr.conta>=0.01?`${brl(rr.conta)} ficaram na conta e `:""}${brl(rr.cx)} renderam nas caixinhas. Confira o saldo delas.</p>`;
     for(const x of r.cxs){const c=(doc.conf||{})[ck2(x.nome)],d=c&&c.d===hoje()?r2b(c.v-x.saldo):null;
       h+=`<div class="bk-c bk-cx"><span>${esc(x.nome)}<small>No app ${brl(x.saldo)}${c?` · conferida em ${br(c.d)}`:" · ainda não conferida"}</small></span>`;
@@ -680,7 +694,7 @@ function ui(){if(el)return el;el=document.createElement("div");el.id="banco";el.
     if(a.x!==undefined)fecha();else if(a.menu!==undefined){menu=true;desenha()}else if(a.smx!==undefined){menu=false;desenha()}else if(a.aba){aba=a.aba;menu=false;desenha()}else if(a.ok)lancar([a.ok]);else if(a.fp)essaFatura(a.fp);else if(a.ign)ignorar([a.ign]);
     else if(a.todos!==undefined){const ids=fila().out.filter(x=>!x.fat&&x.alvo&&(el.querySelector(`[data-it="${CSS.escape(x.t.id)}"] [data-cat]`)||{}).value).map(x=>x.t.id);if(ids.length)lancar(ids);else aviso("Nenhum lançamento com categoria escolhida.")}
     else if(a.buscar!==undefined){menu=false;buscar(true)}else if(a.salvar!==undefined)salvaConfig();else if(a.avl!==undefined)ligaAvisos();else if(a.avd!==undefined)desligaAvisos();else if(a.avt!==undefined)testaAvisos();else if(a.desf){desfaz(a.desf)}
-    else if(a.avmv)avMove(a.avmv);else if(a.avg!==undefined)avGera();else if(a.avc!==undefined)avCopia();else if(a.acerta)acerta(a.acerta);else if(a.igc)ignC(a.igc);else if(a.igv)ignC(a.igv,1);else if(a.cxc){cxEd=a.cxc;desenha();const i=el.querySelector("#bk-cxv");if(i)i.focus()}else if(a.cxx!==undefined){cxEd="";desenha()}else if(a.cxs)cxSalva(a.cxs);else if(a.cxr)cxRend(a.cxr);else if(a.cxa)cxAcerta(a.cxa)});
+    else if(a.avmv)avMove(a.avmv);else if(a.avg!==undefined)avGera();else if(a.avc!==undefined)avCopia();else if(a.cfab){if(cfAb.has(a.cfab))cfAb.delete(a.cfab);else cfAb.add(a.cfab);desenha()}else if(a.acerta)acerta(a.acerta);else if(a.igc)ignC(a.igc);else if(a.igv)ignC(a.igv,1);else if(a.cxc){cxEd=a.cxc;desenha();const i=el.querySelector("#bk-cxv");if(i)i.focus()}else if(a.cxx!==undefined){cxEd="";desenha()}else if(a.cxs)cxSalva(a.cxs);else if(a.cxr)cxRend(a.cxr);else if(a.cxa)cxAcerta(a.cxa)});
   el.addEventListener("change",async e=>{const s=e.target;
     if(s.dataset.avacc){const id=s.dataset.avacc,a=avisos.find(x=>x.id===id);if(!s.value||(a&&s.value===a.acc))delete avEsc[id];else avEsc[id]=s.value;desenha();pedeIA();return}
     if(s.dataset.de){const it=s.dataset.de;try{await muda(b=>{b.itemDe=b.itemDe||{};if(s.value)b.itemDe[it]=s.value;else delete b.itemDe[it]});aviso("Salvo")}catch(err){aviso(err.message)}desenha();return}
