@@ -763,12 +763,14 @@ function desenha(){if(!el||el.hidden||!doc){conta();return}
 /* para o login da Tainá (membro), o lembrete abre com uma brincadeira do Oseias, sorteada a cada vez (sem repetir a última) */
 const FRASES=["Gastou de novo, foi? 🙄", "Você não se cansa, né? 😏", "O dinheiro mal chegou e já está de partida... 🫠", "Nem vou perguntar o que foi dessa vez. 🤨", "O salário está tendo uma vida bem difícil por aqui. 😮‍💨", "Eu trabalhando e você contribuindo para o PIB. 👀", "Mais umas comprinhas inocentes, imagino. 🤭", "A conta bancária não tem um dia de paz. 😩", "Você tem um talento impressionante para encontrar onde gastar. 🤦‍♂️", "E eu achando que dessa vez a gente ia economizar... 🤡", "O dinheiro entrou, fez um passeio e não voltou. 🥲", "Já estou até com medo de abrir esses lançamentos. 😬", "A patroa atacou novamente. 🫡", "O cartão deve estar pedindo férias. 🥴", "Você chama isso de comprinhas? Eu chamo de movimentação suspeita. 🧐", "Pelo menos alguém está aproveitando o dinheiro. 😑", "Eu nem vi esse dinheiro direito... 🫣", "A economia doméstica acaba de sofrer mais um golpe. 💸", "Não é possível que você tenha encontrado mais coisas para comprar. 😶", "O orçamento mandou lembranças. Não muito felizes. 🫤", "Você e sua mania de não deixar saldo parado. 🙃", "Mais gastos? Que novidade maravilhosa. 😒", "Se depender de você, o dinheiro não envelhece na conta. 🏃", "Aparentemente, hoje foi dia de passar o cartão sem dó. 😬", "Estou começando a achar que esse app foi uma péssima ideia para você. 😏"];
 function frase(){let u=-1;try{u=+(localStorage.getItem("financas-frase")||-1)}catch(e){}let i=Math.floor(Math.random()*FRASES.length);if(i===u)i=(i+1)%FRASES.length;try{localStorage.setItem("financas-frase",String(i))}catch(e){}return FRASES[i]}
-function lembrete(){const k="financas-banco-lembrete-"+P.lado;let ja=false;try{ja=sessionStorage.getItem(k)==="1"}catch(e){}if(ja||(el&&!el.hidden))return;
+let swOk=!("serviceWorker" in navigator),swNova=false;
+function lembrete(){if(!swOk){if(window.swPronto)window.swPronto.then(v=>{swOk=true;swNova=!v;lembrete()});else swOk=true;if(!swOk)return}if(swNova)return;
+  const k="financas-banco-lembrete-"+P.lado;let ja=false;try{ja=sessionStorage.getItem(k)==="1"}catch(e){}if(ja||(el&&!el.hidden))return;
   const L=doc?fila().out:[];if(!L.length)return;
   const tv=document.getElementById("trava");if(tv&&!tv.hidden){setTimeout(lembrete,800);return}
   /* a marca "já mostrei" só é gravada quando a pessoa toca num botão: se a página recarregar com a versão nova, o lembrete aparece de novo */
   let m=document.getElementById("bk-lem");if(m&&!m.hidden)return;if(!m){m=document.createElement("div");m.id="bk-lem";m.setAttribute("role","dialog");m.setAttribute("aria-modal","true");m.setAttribute("aria-label","Lembrete dos bancos");document.body.appendChild(m);
-    m.addEventListener("click",e=>{const b=e.target.closest("button"),fim=()=>{m.hidden=true;try{sessionStorage.setItem("financas-banco-lembrete-"+P.lado,"1")}catch(e){}};if(e.target===m||(b&&b.dataset.depois!==undefined))fim();else if(b&&b.dataset.ver!==undefined){fim();aba="fila";abre()}})}
+    m.addEventListener("click",e=>{const b=e.target.closest("button"),fim=()=>{m.hidden=true;try{sessionStorage.setItem("financas-banco-lembrete-"+P.lado,"1")}catch(e){}};if(b&&b.dataset.depois!==undefined)fim();/* só sai pelos botões (pedido dele) */else if(b&&b.dataset.ver!==undefined){fim();aba="fila";abre()}})}
   const n=L.length,sai=L.filter(x=>x.saida).reduce((s,x)=>s+x.valor,0);
   m.innerHTML=`<div class="bk-lb"><div class="bk-li"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10h18M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18M12 3l9 5H3z"/></svg></div>
     ${membro()?`<h3>${esc(frase())}</h3><p>${n>1?n+" lançamentos do banco":"1 lançamento do banco"} para confirmar${sai?`, ${n>1?"somando":"de"} ${brl(sai)} em saídas`:""}.</p>`:`<h3>${n>1?n+" lançamentos do banco":"1 lançamento do banco"} para confirmar</h3><p>${n>1?"Chegaram movimentos":"Chegou um movimento"} do banco que ainda não ${n>1?"estão":"está"} no app${sai?`, ${n>1?"somando":"de"} ${brl(sai)} em saídas`:""}.</p>`}
@@ -813,7 +815,8 @@ setInterval(()=>window.Banco&&Banco.avisos(),30000);
   navigator.serviceWorker.addEventListener("controllerchange",()=>{if(!tinha)return;if(Date.now()-t0<15000||document.visibilityState==="hidden")recarrega();else pend=true});
   const confere=()=>navigator.serviceWorker.getRegistration().then(r=>r&&r.update()).catch(()=>{});
   document.addEventListener("visibilitychange",()=>{if(document.visibilityState!=="visible")return;if(pend)recarrega();else confere()});
-  setTimeout(confere,3000)})();
+  /* o lembrete dos bancos espera esta conferência: se vem versão nova, a página vai recarregar e ele só aparece depois (sem piscar) */
+  window.swPronto=new Promise(ok=>{setTimeout(()=>ok(true),6000);setTimeout(()=>confere().then(()=>navigator.serviceWorker.getRegistration()).then(r=>ok(!(tinha&&r&&(r.installing||r.waiting)))).catch(()=>ok(true)),1000)})})();
 </script>
 <!-- BANCO:FIM -->
 <!-- VISUAL:INICIO (estilo limpo, inspirado na usabilidade do Mercado Pago; idêntico nas duas páginas) -->
@@ -1334,7 +1337,7 @@ const bancoPessoal={lado:"p",sb:()=>sb,user:()=>user,
       for(const t of all())if(t.tipo==="d"&&t.cartao===card&&t.data===due&&t.status==="pendente"&&!t.prev&&!up.some(u=>u.id===t.id))up.push({...t,status:"pago",conta:x.alvo.slice(6),pagoEm:x.data})}
     if(up.length){await saveTxs(up);toast(`${up.length} ${up.length>1?"compras do cartão marcadas":"compra do cartão marcada"} como paga${up.length>1?"s":""} pelo banco`,false)}},
   existentes:()=>[...faturasBanco(),...all().filter(t=>!t.prev&&+t.valor).flatMap(t=>t.tipo==="t"?[{id:t.id,alvo:"conta:"+t.de,saida:true,valor:Math.abs(+t.valor),data:t.data},{id:t.id+"#",alvo:"conta:"+t.para,saida:false,valor:Math.abs(+t.valor),data:t.data}]:[{id:t.id,alvo:t.cartao?"card:"+t.cartao:"conta:"+t.conta,saida:t.tipo==="d",valor:Math.abs(+t.valor),data:t.compra||t.data,...(t.cartao&&!t.compra?{ate:t.data}:{})}])],
-  alvos:cartao=>cartao?uniq(Object.keys(CARDS),all().map(t=>t.cartao)).map(c=>["card:"+c,"Cartão "+c]):contaNames().map(c=>["conta:"+c,"Conta "+c]),
+  alvos:cartao=>cartao?uniq(Object.keys(CARDS),all().map(t=>t.cartao)).map(c=>["card:"+c,"Cartão "+c]):(cfg.contas||[]).map(c=>c.nome).map(c=>["conta:"+c,"Conta "+c]),
   nomeAlvo:a=>(a.startsWith("card:")?"Cartão ":"Conta ")+a.slice(a.indexOf(":")+1),
   /* rendimento (o MP paga pelo dinheiro na conta e nas caixinhas): a lista é só para onde ele vai, cada conta e cada caixinha */
   cats:(saida,x)=>x&&ehRend(x)?(cfg.contas||[]).map(c=>["rd:"+c.nome,c.nome]):[...cats(saida?"d":"r").map(c=>[c,c]),...caixinhas().map(c=>["tr:"+c.nome,(saida?"Guardar em ":"Resgatar de ")+c.nome])],
