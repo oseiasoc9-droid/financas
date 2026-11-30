@@ -228,7 +228,7 @@ async function envia(){const c=cfg();ocupado=true;try{
   erro(c.erros>=5?`PIN errado. Espere ${Math.round((c.ate-agora)/1000)} segundos para tentar de novo.`:"PIN errado. Tente de novo.");
 }finally{ocupado=false}}
 async function bio(){if(ocupado)return;ocupado=true;erro("");try{if(await usaBio())abre();else erro("Não reconheci. Use o PIN.")}catch(e){if(!e||e.name!=="NotAllowedError"&&e.name!=="AbortError")erro("Não deu para usar a digital agora. Use o PIN.")}finally{ocupado=false}}
-function abre(){travado=false;delete R.dataset.trava;marca();abriu();el.hidden=true;modo="";pin=""}
+function abre(){travado=false;delete R.dataset.trava;marca();abriu();el.hidden=true;modo="";pin="";/* avisa a página (ex.: lembrete dos bancos depois da senha) */try{dispatchEvent(new Event("trava-aberta"))}catch(e){}}
 function trava(){if(!ligada())return;travado=true;R.dataset.trava="1";tela("abre","Digite seu PIN","Esqueci o PIN");const c=cfg();if(c.cred&&document.visibilityState==="visible")setTimeout(bio,250)}
 async function link(){
   if(modo==="abre"){if(!confirm("Para criar outro PIN, você precisa sair e entrar de novo com e-mail e senha. Continuar?"))return;
@@ -742,14 +742,16 @@ function frase(){let u=-1;try{u=+(localStorage.getItem("financas-frase")||-1)}ca
 function lembrete(){const k="financas-banco-lembrete-"+P.lado;let ja=false;try{ja=sessionStorage.getItem(k)==="1"}catch(e){}if(ja||(el&&!el.hidden))return;
   const L=doc?fila().out:[];if(!L.length)return;
   const tv=document.getElementById("trava");if(tv&&!tv.hidden){setTimeout(lembrete,800);return}
-  try{sessionStorage.setItem(k,"1")}catch(e){}
-  let m=document.getElementById("bk-lem");if(!m){m=document.createElement("div");m.id="bk-lem";m.setAttribute("role","dialog");m.setAttribute("aria-modal","true");m.setAttribute("aria-label","Lembrete dos bancos");document.body.appendChild(m);
-    m.addEventListener("click",e=>{const b=e.target.closest("button");if(e.target===m||(b&&b.dataset.depois!==undefined))m.hidden=true;else if(b&&b.dataset.ver!==undefined){m.hidden=true;aba="fila";abre()}})}
+  /* a marca "já mostrei" só é gravada quando a pessoa toca num botão: se a página recarregar com a versão nova, o lembrete aparece de novo */
+  let m=document.getElementById("bk-lem");if(m&&!m.hidden)return;if(!m){m=document.createElement("div");m.id="bk-lem";m.setAttribute("role","dialog");m.setAttribute("aria-modal","true");m.setAttribute("aria-label","Lembrete dos bancos");document.body.appendChild(m);
+    m.addEventListener("click",e=>{const b=e.target.closest("button"),fim=()=>{m.hidden=true;try{sessionStorage.setItem("financas-banco-lembrete-"+P.lado,"1")}catch(e){}};if(e.target===m||(b&&b.dataset.depois!==undefined))fim();else if(b&&b.dataset.ver!==undefined){fim();aba="fila";abre()}})}
   const n=L.length,sai=L.filter(x=>x.saida).reduce((s,x)=>s+x.valor,0);
   m.innerHTML=`<div class="bk-lb"><div class="bk-li"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10h18M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18M12 3l9 5H3z"/></svg></div>
     ${membro()?`<h3>${esc(frase())}</h3><p>${n>1?n+" lançamentos do banco":"1 lançamento do banco"} para confirmar${sai?`, ${n>1?"somando":"de"} ${brl(sai)} em saídas`:""}.</p>`:`<h3>${n>1?n+" lançamentos do banco":"1 lançamento do banco"} para confirmar</h3><p>${n>1?"Chegaram movimentos":"Chegou um movimento"} do banco que ainda não ${n>1?"estão":"está"} no app${sai?`, ${n>1?"somando":"de"} ${brl(sai)} em saídas`:""}.</p>`}
     <div class="bk-lv">${L.slice(0,3).map(x=>`<div><span>${br(x.data)} · ${esc(sugestao(x).desc)}</span><b style="font-weight:600">${brl(x.valor)}</b></div>`).join("")}${n>3?`<div><span>e mais ${n-3}</span><span></span></div>`:""}</div>
     <button class="pri" data-ver>Confirmar agora</button><button data-depois>Depois</button></div>`;m.hidden=false}
+/* depois de desbloquear com a senha ou a digital, o lembrete aparece de novo se houver algo para confirmar (desde 30/11/2026, pedido dele) */
+addEventListener("trava-aberta",()=>{try{sessionStorage.removeItem("financas-banco-lembrete-"+(P?P.lado:""))}catch(e){}if(P&&doc)lembrete()});
 function conta(){const b=document.getElementById("bk-btn");if(!b||!P)return;const q=doc?fila().out.length:0,dv=doc?divergentes().length:0,n=q+dv;b.innerHTML=`🏦${n?`<span class="bk-n">${n>99?"99+":n}</span>`:""}`;b.title=[q?`${q} lançamentos do banco para confirmar`:"",dv?`${dv>1?dv+" contas":"1 conta"} com saldo diferente do banco`:""].filter(Boolean).join(" · ")||"Bancos"}
 async function abre(){ui().hidden=false;try{if(!doc)await ler()}catch(e){erro=e.message}desenha();buscar(false);await estadoAvisos();desenha()}
 function botao(){const t=document.getElementById("tema");if(!t||document.getElementById("bk-btn"))return;const b=document.createElement("button");b.type="button";b.className="tbtn";b.id="bk-btn";b.textContent="🏦";b.title="Bancos";b.setAttribute("aria-label","Lançamentos dos bancos");b.onclick=abre;(document.getElementById("tv-btn")||t).after(b)}
