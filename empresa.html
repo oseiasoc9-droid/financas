@@ -464,9 +464,13 @@ function fila(){
   const ex=P.existentes(),usados=new Set(Object.entries(doc.feito).filter(([id,f])=>!f.p||vivos.has(id)).map(([,f])=>f.t).filter(Boolean)),esp=espelhos();
   for(const t of dados.txs||[]){const c=doc.contas[t.acc];if(!c||c.lado!==P.lado||!c.alvo||doc.feito[t.id]||esp.has(t.id)||!meu(t.acc))continue;
     const cred=c.tipo==="CREDIT",pend=t.st==="PENDING";
-    /* espera o banco confirmar: a pendente pode mudar de código, e no cartão o banco manda as parcelas futuras como pendentes.
-       (Em 29/11/2026 as pendentes do cartão chegaram a aparecer; o que foi lançado ou ignorado nesse tempo ficou com p:1 e liga com a definitiva) */
-    if(pend)continue;
+    /* conta: espera o banco confirmar (a pendente pode mudar de código).
+       Cartão: o Meu Pluggy deixa TODAS as compras da fatura aberta como pendentes até a fatura fechar (conferido em 30/11/2026: no Nubank,
+       nada depois de 03/11 estava confirmado), então a compra pendente aparece. Só fica de fora a parcela futura, que o banco manda com a
+       data do mês dela (depois de hoje), e o "saldo em atraso" da fatura anterior, que não é compra. Lançado ou ignorado pendente ganha p:1:
+       se o banco trocar o código ao confirmar, o lançamento liga com a definitiva e não duplica */
+    if(pend&&(!cred||t.data>hoje()))continue;
+    if(cred&&/^saldo (em atraso|anterior)/.test(nrm(t.desc)))continue;
     const data=t.compra||t.data;if(!data||data<doc.inicio)continue;
     const saida=cred?+t.valor>0:+t.valor<0,valor=Math.round(Math.abs(+t.valor||0)*100)/100;if(valor<0.01)continue;
     if(cred&&!saida)continue;/* no cartão, valor negativo é pagamento da fatura ou estorno */

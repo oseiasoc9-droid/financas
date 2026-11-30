@@ -243,12 +243,17 @@ async function cron() {
     const itens = [...new Set(((b.itens || []) as string[]).map(String).filter(ehId))];
     if (!S.length || !itens.length) continue;
     const inicio = String(b.inicio || "2000-01-01"), sete = new Date(Date.now() - 7 * 864e5).toISOString().slice(0, 10);
+    const hoje = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10), tres = new Date(Date.now() - 3 * 3600e3 - 3 * 864e5).toISOString().slice(0, 10);
     const r = await buscar(itens, inicio > sete ? inicio : sete, false);
     const itemDaConta = Object.fromEntries((r.contas as { id: string; item: string }[]).map((c) => [c.id, c.item]));
     const cand = (r.txs as Tx[]).map((t) => {
       const c = contas[t.acc];
-      if (!c || !c.lado || c.lado === "x" || t.st === "PENDING" || feito[t.id]) return null;
-      const data = t.compra || t.data, v = +t.valor || 0, cred = c.tipo === "CREDIT";
+      if (!c || !c.lado || c.lado === "x" || feito[t.id]) return null;
+      const data = t.compra || t.data, v = +t.valor || 0, cred = c.tipo === "CREDIT", pend = t.st === "PENDING";
+      // conta: só o confirmado. Cartão: o Meu Pluggy deixa a fatura aberta inteira como pendente, então a compra pendente vale;
+      // fica de fora a parcela futura (data depois de hoje) e o "saldo em atraso" da fatura anterior, que não é compra
+      if (pend && (!cred || t.data > hoje)) return null;
+      if (cred && /^saldo (em atraso|anterior)/.test(nrm(t.desc))) return null;
       if (!data || data < inicio || Math.abs(v) < 0.01 || (cred && v <= 0)) return null;
       if (/^dinheiro (retirado|reservado|guardado|resgatado)$/.test(nrm(t.desc))) return null; // espelho da caixinha do MP
       return { t, c, saida: cred ? v > 0 : v < 0, valor: Math.round(Math.abs(v) * 100) / 100, item: itemDaConta[t.acc] || "" };
@@ -260,8 +265,11 @@ async function cron() {
       for (const o of v) ja.add(o.tx);
     }
     const primeira = !((await db(`push_vistos?select=tx&dono=eq.${q(dono)}&tx=eq.__inicio`)) || []).length;
-    const novos = primeira ? [] : cand.filter((x) => !ja.has(x.t.id));
-    const anota = [...(primeira ? cand.map((x) => x.t.id).concat("__inicio") : novos.map((x) => x.t.id))].map((tx) => ({ dono, tx }));
+    const naoVistos = primeira ? [] : cand.filter((x) => !ja.has(x.t.id));
+    // compra pendente de cartão com mais de 3 dias que ainda não foi avisada (ex.: as que ficavam escondidas até 30/11/2026):
+    // só anota, para não chegar um aviso enorme de uma vez
+    const novos = naoVistos.filter((x) => x.t.st !== "PENDING" || x.t.data >= tres);
+    const anota = [...(primeira ? cand.map((x) => x.t.id).concat("__inicio") : naoVistos.map((x) => x.t.id))].map((tx) => ({ dono, tx }));
     let enviados = 0;
     for (const s of S) {
       const eu = s.user_id === dono, L = eu ? novos : novos.filter((x) => itemDe[x.item] === s.user_id);
