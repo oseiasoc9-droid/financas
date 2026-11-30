@@ -402,7 +402,7 @@ function ultimoMov(item){let u="";const h=hoje(),ids=new Set((dados&&dados.conta
   for(const t of dados&&dados.txs||[])if(ids.has(t.acc)&&t.data&&t.data<=h&&t.data>u)u=t.data;return u}
 let membros=[];
 /* ---------- avisos do celular (tabela banco_avisos) ---------- */
-let avisos=[],avTs=0,avEnd="",avGerando=false;
+let avisos=[],avTs=0,avEnd="",avGerando=false,avEsc={};/* avEsc: conta escolhida no seletor, ainda não confirmada (só grava ao Lançar ou Mandar) */
 function avDemo(){const h=hoje(),agora=new Date().toISOString();return [
   {id:"d1",user_id:"",em:agora,app:"Nubank",texto:"Compra aprovada\nCompra de R$ 45,90 APROVADA em PADARIA LISBOA para o cartão com final 9876.",mov:true,saida:true,valor:45.9,loja:"PADARIA LISBOA",descr:"Padaria",tipo:"cartao",data:h,acc:"c2"},
   {id:"d2",user_id:"",em:agora,app:"Banco de exemplo",texto:"Pix enviado\nVocê enviou R$ 120,00 para MARIA SOUZA.",mov:true,saida:true,valor:120,loja:"MARIA SOUZA",descr:"Pix para Maria",tipo:"pix",data:h,acc:"c1"},
@@ -418,9 +418,11 @@ async function lerAvisos(forcar){if(!P||(!forcar&&Date.now()-avTs<15e3))return f
 const avTx=a=>{const c=(doc&&doc.contas[a.acc])||{},v=Math.abs(+a.valor||0);
   return {id:"av:"+a.id,acc:a.acc||"",data:a.data||String(a.em||"").slice(0,10),compra:"",desc:a.descr||a.loja||"Aviso do banco",raw:a.texto||"",loja:a.loja||"",valor:c.tipo==="CREDIT"?(a.saida?v:-v):(a.saida?-v:v),cat:"",st:"AVISO",parc:0}};
 /* troca a conta de um aviso (a IA errou ou não soube) */
-async function avConta(id,acc){try{if(demo()){const m=JSON.parse(ls.get("demo-avisos")||"{}");m[id]=acc;ls.set("demo-avisos",JSON.stringify(m))}
+async function avConta(id,acc,quieto){try{if(demo()){const m=JSON.parse(ls.get("demo-avisos")||"{}");m[id]=acc;ls.set("demo-avisos",JSON.stringify(m))}
     else{const r=await P.sb().from("banco_avisos").update({acc}).eq("id",id);if(r.error)throw r.error}
-    const a=avisos.find(x=>x.id===id);if(a)a.acc=acc;await confere()}catch(e){aviso("Não consegui trocar a conta: "+(e.message||e))}desenha();pedeIA()}
+    const a=avisos.find(x=>x.id===id);if(a)a.acc=acc;delete avEsc[id];if(quieto)return true;await confere()}catch(e){aviso("Não consegui trocar a conta: "+(e.message||e));return false}desenha();pedeIA();return true}
+/* manda o aviso para o outro lado (Pessoal ⇄ Empresa), onde ele é lançado */
+async function avMove(id){const acc=avEsc[id],c=doc.contas[acc];if(!acc||!c)return;if(await avConta(id,acc))aviso(`Foi para ${c.lado==="e"?"a Empresa":"o Pessoal"}: confirme lá.`)}
 /* endereço para o MacroDroid: gera um código novo para quem entrou (o anterior para de valer) */
 async function avGera(){if(demo())return aviso("No modo demonstração não dá para gerar o endereço.");avGerando=true;desenha();
   try{const r=await P.sb().functions.invoke("banco",{body:{acao:"token"}});if(r.error||!r.data||!r.data.token)throw new Error("a função “banco” ainda não tem os avisos do celular. Publique a versão nova.");
@@ -519,8 +521,12 @@ function fila(){
   /* avisos do celular: se o Pluggy já trouxe o mesmo movimento (mesma conta, valor e lado, até 3 dias), vale o do Pluggy */
   const doBanco=new Set();
   for(const a of avisos){if(!a.mov)continue;const t=avTx(a);if(doc.feito[t.id])continue;const valor=Math.round(Math.abs(+a.valor||0)*100)/100;if(valor<0.01||t.data<doc.inicio)continue;
-    if(!a.acc){if(demo()||a.user_id===eu())out.push({t,c:{},saida:!!a.saida,valor,data:t.data,alvo:"",fat:false,fp:null,pend:false,av:a});continue}/* sem conta: a pessoa escolhe */
-    const c=doc.contas[a.acc];if(!c||c.lado!==P.lado||!c.alvo||!meu(a.acc))continue;const cred=c.tipo==="CREDIT",saida=!!a.saida;if(cred&&!saida)continue;
+    /* aparece no lado da conta gravada; sem conta, nos dois lados (só para quem mandou o aviso) */
+    const c0=a.acc?doc.contas[a.acc]:null;if(a.acc){if(!c0||c0.lado!==P.lado||!c0.alvo||!meu(a.acc))continue}else if(!(demo()||a.user_id===eu()))continue;
+    /* conta escolhida no seletor e ainda não confirmada: o item fica aqui; se a conta é do outro lado, aparece o botão de mandar para lá */
+    const ef=avEsc[a.id];if(ef&&ef!==a.acc){const ce=doc.contas[ef]||{},aqui=ce.lado===P.lado;out.push({t,c:aqui?ce:{},saida:!!a.saida,valor,data:t.data,alvo:aqui?ce.alvo:"",mover:aqui?"":ce.lado,fat:false,fp:null,pend:false,av:a});continue}
+    if(!a.acc){out.push({t,c:{},saida:!!a.saida,valor,data:t.data,alvo:"",fat:false,fp:null,pend:false,av:a});continue}/* sem conta: a pessoa escolhe */
+    const c=c0;const cred=c.tipo==="CREDIT",saida=!!a.saida;if(cred&&!saida)continue;
     /* o do banco tem data do dia do aviso em diante (até 1 dia antes, por fuso) e não é rendimento (o MP paga R$ 0,01 de rendimento todo dia) */
     const b=(dados&&dados.txs||[]).find(o=>{const od=o.compra||o.data;return !doBanco.has(o.id)&&o.acc===a.acc&&Math.abs(Math.abs(+o.valor||0)-valor)<0.011&&(cred?+o.valor>0:+o.valor<0)===saida&&od>=somaD(t.data,-1)&&od<=somaD(t.data,3)&&!ehRendT(o,c)});
     if(b){doBanco.add(b.id);continue}
@@ -558,6 +564,7 @@ async function autoRend(){if(!P||!P.rendimento||rendRodando||!dados||!doc)return
   }catch(e){}finally{rendRodando=false}}
 /* acerta o app pelo saldo do banco (a página muda o saldo inicial ou lança um ajuste); só quando não há nada daquela conta para confirmar */
 async function acerta(id){const r=conferencia().find(x=>x.id===id);if(!r||!P.acertar)return;if(r.nf){aviso("Confirme antes os lançamentos deste banco que estão na caixa.");return}
+  if(window.confirma&&!await confirma({titulo:`Acertar ${r.nome} pelo banco?`,texto:`O saldo do app muda ${r.dif>0?"para mais":"para menos"} em ${brl(Math.abs(r.dif))} e fica igual ao do banco.`,sim:"Acertar",perigo:false}))return;
   /* rendimentos ainda não separados entram junto no acerto (o saldo do banco já tem eles) */
   try{if(r.rd.length)await muda(b=>{for(const x of r.rd)if(!b.feito[x.t.id])b.feito[x.t.id]={s:"r",t:"",d:hoje()}});
     await P.acertar(r.nome,r.dif,r.ate);aviso(`${r.nome} acertada pelo saldo do banco`)}catch(e){aviso(e.message||String(e))}desenha()}
@@ -625,6 +632,8 @@ async function lancar(ids){
     if(!cat){aviso("Escolha a categoria antes de lançar.");if(row)row.querySelector("[data-cat]").focus();return}
     L.push({...x,desc:desc||limpa(x.t.desc),cat,obs:x.av?`Aviso do celular: ${limpa(x.av.loja||x.t.desc)}`:`Banco: ${limpa(x.t.desc)}`})}
   if(!L.length)return;
+  /* aviso do celular com a conta escolhida agora: grava a conta antes (o Pluggy liga com ele depois pela conta) */
+  for(const x of L)if(x.av&&avEsc[x.av.id]&&!await avConta(x.av.id,avEsc[x.av.id],true))return;
   try{const novos=await P.lancar(L);
     await muda(b=>{L.forEach((x,i)=>{b.feito[x.t.id]={s:"l",t:novos[i]||"",d:hoje(),...(x.pend?{p:1}:{})};const k=loja(x.t);if(k){b.apr[P.lado]=b.apr[P.lado]||{};b.apr[P.lado][k]=x.cat}})});
     aviso(L.length>1?`${L.length} lançamentos feitos`:"Lançado")}catch(e){aviso("Não consegui lançar: "+(e.message||e))}
@@ -671,9 +680,9 @@ function ui(){if(el)return el;el=document.createElement("div");el.id="banco";el.
     if(a.x!==undefined)fecha();else if(a.menu!==undefined){menu=true;desenha()}else if(a.smx!==undefined){menu=false;desenha()}else if(a.aba){aba=a.aba;menu=false;desenha()}else if(a.ok)lancar([a.ok]);else if(a.fp)essaFatura(a.fp);else if(a.ign)ignorar([a.ign]);
     else if(a.todos!==undefined){const ids=fila().out.filter(x=>!x.fat&&x.alvo&&(el.querySelector(`[data-it="${CSS.escape(x.t.id)}"] [data-cat]`)||{}).value).map(x=>x.t.id);if(ids.length)lancar(ids);else aviso("Nenhum lançamento com categoria escolhida.")}
     else if(a.buscar!==undefined){menu=false;buscar(true)}else if(a.salvar!==undefined)salvaConfig();else if(a.avl!==undefined)ligaAvisos();else if(a.avd!==undefined)desligaAvisos();else if(a.avt!==undefined)testaAvisos();else if(a.desf){desfaz(a.desf)}
-    else if(a.avg!==undefined)avGera();else if(a.avc!==undefined)avCopia();else if(a.acerta)acerta(a.acerta);else if(a.igc)ignC(a.igc);else if(a.igv)ignC(a.igv,1);else if(a.cxc){cxEd=a.cxc;desenha();const i=el.querySelector("#bk-cxv");if(i)i.focus()}else if(a.cxx!==undefined){cxEd="";desenha()}else if(a.cxs)cxSalva(a.cxs);else if(a.cxr)cxRend(a.cxr);else if(a.cxa)cxAcerta(a.cxa)});
+    else if(a.avmv)avMove(a.avmv);else if(a.avg!==undefined)avGera();else if(a.avc!==undefined)avCopia();else if(a.acerta)acerta(a.acerta);else if(a.igc)ignC(a.igc);else if(a.igv)ignC(a.igv,1);else if(a.cxc){cxEd=a.cxc;desenha();const i=el.querySelector("#bk-cxv");if(i)i.focus()}else if(a.cxx!==undefined){cxEd="";desenha()}else if(a.cxs)cxSalva(a.cxs);else if(a.cxr)cxRend(a.cxr);else if(a.cxa)cxAcerta(a.cxa)});
   el.addEventListener("change",async e=>{const s=e.target;
-    if(s.dataset.avacc){avConta(s.dataset.avacc,s.value);return}
+    if(s.dataset.avacc){const id=s.dataset.avacc,a=avisos.find(x=>x.id===id);if(!s.value||(a&&s.value===a.acc))delete avEsc[id];else avEsc[id]=s.value;desenha();pedeIA();return}
     if(s.dataset.de){const it=s.dataset.de;try{await muda(b=>{b.itemDe=b.itemDe||{};if(s.value)b.itemDe[it]=s.value;else delete b.itemDe[it]});aviso("Salvo")}catch(err){aviso(err.message)}desenha();return}
     if(s.dataset.lado||s.dataset.alvo){const id=s.dataset.lado||s.dataset.alvo;
     try{await muda(b=>{const c=b.contas[id];if(!c)return;if(s.dataset.lado){if(c.lado!==s.value){c.lado=s.value;c.alvo=""}}else c.alvo=s.value});await confere()}catch(err){aviso(err.message)}desenha();pedeIA()}});
@@ -686,7 +695,8 @@ async function salvaConfig(){const t=el.querySelector("#bk-itens").value,ini=el.
   try{await muda(b=>{b.itens=itens;if(/^\d{4}-\d{2}-\d{2}$/.test(ini))b.inicio=ini});aviso("Conexões salvas");await buscar(true)}catch(e){aviso(e.message)}}
 function opts(L,v,vazio){return (vazio?`<option value="">${esc(vazio)}</option>`:"")+L.map(([val,lab])=>`<option value="${esc(val)}"${val===v?" selected":""}>${esc(lab)}</option>`).join("")}
 /* contas do banco que um aviso do celular pode ser (as ligadas a uma conta ou cartão do app, de quem entrou) */
-const avContas=()=>Object.entries(doc.contas).filter(([id,c])=>c.lado&&c.lado!=="x"&&c.alvo&&(demo()||!membro()||meu(id))).map(([id,c])=>[id,`${c.lado==="e"?"Empresa":"Pessoal"} · ${c.alvo.startsWith("card:")?"Cartão ":"Conta "}${c.alvo.slice(c.alvo.indexOf(":")+1)}`]).sort((a,b)=>a[1].localeCompare(b[1]));
+/* só as que fazem sentido: entrada nunca vai para cartão; compra no cartão só para cartão; Pix, débito e boleto só para conta */
+const avContas=a=>Object.entries(doc.contas).filter(([id,c])=>c.lado&&c.lado!=="x"&&c.alvo&&(demo()||!membro()||meu(id))&&(c.tipo==="CREDIT"?!!a.saida&&!/^(pix|debito|boleto)$/.test(a.tipo||""):!(a.saida&&a.tipo==="cartao"))).map(([id,c])=>[id,`${c.lado==="e"?"Empresa":"Pessoal"} · ${c.alvo.startsWith("card:")?"Cartão ":"Conta "}${c.alvo.slice(c.alvo.indexOf(":")+1)}`]).sort((a,b)=>a[1].localeCompare(b[1]));
 const nomeConta=c=>`${esc(c.banco||"")}${c.banco?" · ":""}${esc(c.nome||"")}${c.num?" ••"+esc(String(c.num).slice(-4)):""}`;
 function desenha(){if(!el||el.hidden||!doc){conta();return}
   const {out}=fila(),semAlvo=doLado().filter(([,c])=>!c.alvo),tabs=[["fila",`Para confirmar${out.length?" ("+out.length+")":""}`],["feitos","Já lançados"],["conf","Conexões"]];
@@ -698,7 +708,6 @@ function desenha(){if(!el||el.hidden||!doc){conta();return}
       <div class="bk-sop">${tabs.map(([k,l])=>`<button data-aba="${k}" aria-pressed="${aba===k}"><span>${l}</span></button>`).join("")}<button data-buscar ${buscando?"disabled":""}><span>Buscar agora<br><small>Traz de novo o que o banco mandou</small></span></button></div></div></div>`;
   if(aba==="fila"){
     {const pd=buscando?[]:parados();if(pd.length)h+=`<div class="bk-par"><p class="bk-m"><span class="bk-b pend" style="margin:0 6px 0 0">sem novidade</span>${pd.length>1?"Estes bancos não mandam":"Este banco não manda"} nada novo há mais de 2 dias: ${pd.map(x=>`<b>${esc(x.nome)}</b> (último em ${br(x.u)})`).join(", ")}. Se você usou, toque em <b>Atualizar</b> no banco, no Meu Pluggy, e depois volte aqui em <b>Buscar agora</b>.</p><a class="bk-lk" href="https://meu.pluggy.ai/connections" target="_blank" rel="noopener">Atualizar no Meu Pluggy ↗</a></div>`}
-    h+=htmlConf();
     if(semAlvo.length)h+=`<p class="bk-m"><span class="bk-b pend" style="margin:0 6px 0 0">atenção</span>${semAlvo.length>1?semAlvo.length+" contas do banco ainda não estão ligadas":"Uma conta do banco ainda não está ligada"} a uma conta do app. Veja em Conexões.</p>`;
     if(avisoSt==="nao"&&pushOk()&&!demo())h+=`<div class="bk-av"><span class="bk-m" style="margin:0">Quer saber no celular quando chegar gasto novo?</span><button data-avl>Ligar avisos</button></div>`;
     if(membro()&&!meusItens().length)h+=`<p class="bk-m">Nenhum banco foi marcado como seu ainda. Quem cuida das conexões marca em <b>Bancos › Conexões › De quem é</b>.</p>`;
@@ -708,8 +717,9 @@ function desenha(){if(!el||el.hidden||!doc){conta();return}
       for(const x of out){const s=sugestao(x);
         h+=`<div class="bk-it" data-it="${esc(x.t.id)}"><div><b style="font-weight:600">${br(x.data)}</b> · ${esc(limpa(x.t.desc))}<span class="bk-b ${x.saida?"out":"in"}">${x.saida?"saída":"entrada"}</span>${x.fp?`<span class="bk-b pend">parece a fatura ${esc(x.fp.card)} de ${br(x.fp.due)}</span>`:x.fat?`<span class="bk-b pend">parece pagamento de fatura</span>`:""}${x.pend?`<span class="bk-b pend">pendente no banco</span>`:""}${x.av?`<span class="bk-b in">aviso do celular</span>`:""}${x.t.parc>1?`<span class="bk-b pend">parcelado ${x.t.nparc?x.t.nparc+"/":""}${x.t.parc}x</span>`:""}
           <small>${x.alvo?esc(P.nomeAlvo(x.alvo))+" · ":""}${x.av?esc(x.av.app||"celular"):nomeConta(x.c)}${x.t.cat?" · banco diz: "+esc(x.t.cat):""}${x.fp?` · no app essa fatura tem ${brl(x.fp.valor)}`:""}</small>${x.av?`<small class="bk-avt">“${esc(String(x.av.texto||"").replace(/\s+/g," ").slice(0,160))}”</small>`:""}</div><div class="bk-v">${brl(x.valor)}</div>
-          ${x.av?`<div class="bk-f"><select data-avacc="${esc(x.av.id)}" aria-label="De qual conta é">${opts(avContas(),x.av.acc||"",x.av.acc?"":"De qual conta é? Escolha")}</select></div>`:""}
-          <div class="bk-f"><input data-desc value="${esc(s.desc)}" aria-label="Descrição" maxlength="60"><select data-cat aria-label="Categoria">${opts(P.cats(x.saida,x),s.cat,"Escolha a categoria")}</select>${x.fp?`<button class="pri" data-fp="${esc(x.t.id)}">É essa fatura (marcar paga)</button>`:""}<button class="${x.fp?"":"pri"}" data-ok="${esc(x.t.id)}"${x.alvo?"":" disabled"}>Lançar</button><button data-ign="${esc(x.t.id)}">Ignorar</button></div></div>`}}}
+          ${x.av?`<div class="bk-f"><select data-avacc="${esc(x.av.id)}" aria-label="De qual conta é">${opts(avContas(x.av),avEsc[x.av.id]||x.av.acc||"",x.av.acc?"":"De qual conta é? Escolha")}</select>${x.mover?`<button class="pri" data-avmv="${esc(x.av.id)}">Mandar para ${x.mover==="e"?"a Empresa":"o Pessoal"}</button>`:""}</div>`:""}
+          <div class="bk-f"><input data-desc value="${esc(s.desc)}" aria-label="Descrição" maxlength="60"><select data-cat aria-label="Categoria">${opts(P.cats(x.saida,x),s.cat,"Escolha a categoria")}</select>${x.fp?`<button class="pri" data-fp="${esc(x.t.id)}">É essa fatura (marcar paga)</button>`:""}<button class="${x.fp||x.mover?"":"pri"}" data-ok="${esc(x.t.id)}"${x.alvo?"":" disabled"}>Lançar</button><button data-ign="${esc(x.t.id)}">Ignorar</button></div></div>`}}}
+  if(aba==="fila")h+=htmlConf();/* conferência com o banco fica abaixo dos lançamentos para confirmar (pedido dele, 30/11/2026) */
   else if(aba==="feitos"){const tx=Object.fromEntries([...(dados&&dados.txs||[]),...avisos.filter(a=>a.acc).map(avTx)].map(t=>[t.id,t]));
     const L=Object.entries(doc.feito).filter(([id])=>tx[id]&&doc.contas[tx[id].acc]&&doc.contas[tx[id].acc].lado===P.lado&&meu(tx[id].acc)).sort((a,b)=>(tx[b[0]].data||"").localeCompare(tx[a[0]].data||"")).slice(0,80);
     h+=L.length?`<p class="bk-m">O que veio do banco e o que aconteceu com cada um. “Voltar” devolve para a caixa (não apaga o lançamento do app).</p>`+L.map(([id,f])=>{const t=tx[id];const v=Math.abs(+t.valor||0);
@@ -1600,7 +1610,7 @@ $("fsave").onclick=async()=>{const btn=$("fsave");try{$("ferr").textContent="";c
  else if(fTipo==="transf"){const v=parseMoney($("tval").value);need(v>0,"Informe o valor");need($("tde").value!==$("tpara").value,"Escolha contas diferentes");list=[{...base,k:"transf",de:$("tde").value,para:$("tpara").value,valor:r2(v),taxa:r2(parseMoney($("ttaxa").value)||0),data:$("tdt").value||defDate(),obs:$("tobs").value.trim()}]}
  else if(fTipo==="rec"){const v=parseMoney($("rval").value);need(v>0,"Informe o valor");list=[{...base,k:"rec",desc:$("rdesc").value.trim(),conta:$("rconta").value,valor:r2(v),data:$("rdt").value||defDate()}]}
  btn.disabled=true;const del=t0&&t0.data.slice(0,7)!==list[0].data.slice(0,7)?[[t0.id,t0.data.slice(0,7)]]:[];await saveTxs(list,del);closeForm();toast(list.length>1?`${list.length} lançamentos salvos`:"Salvo")}catch(e){$("ferr").textContent=e.message}finally{btn.disabled=false}};
-$("fdel").onclick=async()=>{const t=editing;if(!t)return;await saveTxs([],[[t.id,t.data.slice(0,7)]]);closeForm();toast("Lançamento excluído")};
+$("fdel").onclick=async()=>{const t=editing;if(!t)return;if(!await confirma({titulo:"Excluir lançamento?",texto:"O lançamento sai do app."}))return;await saveTxs([],[[t.id,t.data.slice(0,7)]]);closeForm();toast("Lançamento excluído")};
 function openPagFat(f){editing=null;fTipo="pagfat";$("dlgt").textContent=`Pagar fatura ${f.card}`;$("ftipo").hidden=true;$("fdel").hidden=true;$("ferr").textContent="";const c=cardOf(f.card)||{};$("fbody").innerHTML=`<div class="fgrid">${inp("pval","Valor pago",fmtIn(r2(f.total-f.pago)),"",'inputmode="numeric" data-moeda')}${inp("pdt","Data",todayS,"",'type="date"')}<label class="full">Pago com${contaSel("pconta",c.conta||"Nubank PJ",x=>x.tipo==="banco")}</label></div><p class="hint" style="margin-top:8px">Fatura que vence em ${dShort(f.due)}, com ${f.itens.length} ${f.itens.length>1?"itens":"item"}.</p>`;$("fprev").hidden=true;$("ov").hidden=false;
  $("fsave").onclick=async()=>{const v=parseMoney($("pval").value);if(!(v>0)){$("ferr").textContent="Valor inválido";return}await saveTxs([{id:uid("t"),k:"pagfat",card:f.card,due:f.due,valor:r2(v),pag:"conta:"+$("pconta").value,data:$("pdt").value||todayS}]);closeForm();restoreSave();toast("Fatura paga")}}
 function openAjuste(nome){editing=null;fTipo="ajuste";const S=saldos();$("dlgt").textContent=`Ajustar saldo · ${nome}`;$("ftipo").hidden=true;$("fdel").hidden=true;$("ferr").textContent="";$("fbody").innerHTML=`<div class="fgrid">${inp("jval","Saldo real agora",fmtIn(S[nome]),"",'inputmode="decimal" data-moeda data-neg')}</div><p class="hint" style="margin-top:8px">Saldo pelo app: ${M(S[nome])}. A diferença vira um lançamento de ajuste com a data de hoje.</p>`;$("fprev").hidden=true;$("ov").hidden=false;
@@ -1826,6 +1836,30 @@ boot();
 const tudo=()=>{try{el.setSelectionRange(0,el.value.length)}catch(_){el.select()}};tudo();setTimeout(tudo,0);setTimeout(tudo,80);
 const segura=ev=>ev.preventDefault();el.addEventListener("mouseup",segura,{once:true});el.addEventListener("blur",()=>el.removeEventListener("mouseup",segura),{once:true})})})();
 </script>
+<!-- CONFIRMA:INICIO (bloco igual em index.html e empresa.html: janela "Tem certeza?" antes de ações importantes, como excluir. Uso: if(!await confirma({titulo, texto, sim}))return) -->
+<style>
+#cf-ov{position:fixed;inset:0;z-index:1200;background:rgba(3,14,28,.6);display:flex;align-items:center;justify-content:center;padding:20px}
+#cf-ov[hidden]{display:none}
+#cf-ov .cf-b{width:100%;max-width:360px;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:18px;padding:20px 18px 16px;animation:cfIn .18s ease-out}
+@keyframes cfIn{from{opacity:0;transform:translateY(10px) scale(.98)}to{opacity:1;transform:none}}
+#cf-ov h3{margin:0 0 6px;font-size:19px;font-weight:600}
+#cf-ov p{margin:0 0 16px;color:var(--mute);font-size:15px;line-height:1.4;overflow-wrap:anywhere}
+#cf-ov .cf-a{display:flex;gap:8px}
+#cf-ov button{flex:1;font:inherit;border-radius:12px;padding:11px;cursor:pointer;border:1px solid var(--line);background:transparent;color:var(--ink)}
+#cf-ov button.cf-sim{background:#d93a4a;border-color:#d93a4a;color:#fff;font-weight:600}
+#cf-ov button.cf-sim.azul{background:#0a6fc2;border-color:#0a6fc2}
+</style>
+<script>
+window.confirma=function(o){o=o||{};return new Promise(res=>{let m=document.getElementById("cf-ov");
+  if(!m){m=document.createElement("div");m.id="cf-ov";m.setAttribute("role","alertdialog");m.setAttribute("aria-modal","true");document.body.appendChild(m)}
+  const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  m.innerHTML=`<div class="cf-b"><h3>${esc(o.titulo||"Tem certeza?")}</h3>${o.texto?`<p>${esc(o.texto)}</p>`:""}<div class="cf-a"><button type="button" data-n>${esc(o.nao||"Cancelar")}</button><button type="button" class="cf-sim${o.perigo===false?" azul":""}" data-s>${esc(o.sim||"Excluir")}</button></div></div>`;
+  const fim=v=>{m.hidden=true;m.onclick=null;removeEventListener("keydown",k,true);res(v)};
+  const k=e=>{if(e.key==="Escape"){e.preventDefault();fim(false)}};addEventListener("keydown",k,true);
+  m.onclick=e=>{if(e.target===m||e.target.closest("[data-n]"))fim(false);else if(e.target.closest("[data-s]"))fim(true)};
+  m.hidden=false;const n=m.querySelector("[data-n]");if(n)n.focus()})};
+</script>
+<!-- CONFIRMA:FIM -->
 <!-- MOEDA:INICIO (bloco igual em index.html e empresa.html: campos de valor com vírgula e pontos automáticos, como app de banco. Digita só números e o app preenche a partir da direita: 1 2 3 4 5 vira 123,45. Vale para inputs com data-moeda; data-neg aceita o sinal de menos, que liga e desliga ao digitar "-") -->
 <script>
 (()=>{const SEL="input[data-moeda]",OK=/^-?(\d{1,3}(\.\d{3})*),\d{2}$/;
