@@ -320,6 +320,7 @@ return api})();
 #banco .bk-it{border-top:1px solid var(--line);padding:12px 0;display:grid;grid-template-columns:1fr auto;gap:6px 10px;align-items:center}
 #banco .bk-it .bk-v{font-size:18px;font-weight:300;text-align:right;white-space:nowrap}
 #banco .bk-it small{display:block;color:var(--mute);font-size:12px;margin-top:2px}
+#banco .bk-it small.bk-avt{font-style:italic;overflow-wrap:anywhere}
 #banco .bk-f{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 #banco input,#banco select,#banco textarea{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:7px 9px;min-width:0}
 #banco .bk-f input{flex:1 1 150px}
@@ -377,7 +378,11 @@ return api})();
    (o MP manda um da conta e um das caixinhas, com o mesmo nome) não passa pela caixa: entra na conta só o que o saldo do banco mostra.
    Login próprio de membro (ex.: a Tainá, tabela "membros" do Supabase): usa os dados do dono (P.user().id = dono, .eu = quem entrou)
    e a caixa mostra só os bancos marcados como dele em Conexões ("De quem é"). Avisos no celular: o aparelho se inscreve em
-   push_inscricoes e a função "banco" avisa de hora em hora (o membro só recebe os bancos dele). */
+   push_inscricoes e a função "banco" avisa de hora em hora (o membro só recebe os bancos dele).
+   Avisos do celular (Android, MacroDroid; desde 30/11/2026): o celular manda a notificação do app do banco para a função "banco"
+   (?aviso=código da pessoa, gerado em Conexões); a IA lê e grava na tabela banco_avisos. Aqui viram itens "av:<id>" na caixa,
+   com a conta do banco (acc) escolhida pela IA. Quando o Pluggy traz o mesmo movimento (mesma conta e valor, até 3 dias), vale o
+   do Pluggy e o aviso some; aviso já lançado deixa o lançamento livre (fora de "usados") para ligar com o do Pluggy, sem duplicar. */
 window.Banco=(()=>{
 const KEY="banco",ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
 let menu=false,tAt=0,P=null,doc=null,rev=0,dados=null,sug={},el=null,buscando=false,aba="fila",erro="",iaOk=true,pedindoIA=false;
@@ -410,6 +415,31 @@ function parados(){if(!dados||!doc)return[];const h=hoje(),lim=somaD(h,-2),M=new
 function ultimoMov(item){let u="";const h=hoje(),ids=new Set((dados&&dados.contas||[]).filter(c=>c.item===item).map(c=>c.id));
   for(const t of dados&&dados.txs||[])if(ids.has(t.acc)&&t.data&&t.data<=h&&t.data>u)u=t.data;return u}
 let membros=[];
+/* ---------- avisos do celular (tabela banco_avisos) ---------- */
+let avisos=[],avTs=0,avEnd="",avGerando=false;
+function avDemo(){const h=hoje(),agora=new Date().toISOString();return [
+  {id:"d1",user_id:"",em:agora,app:"Nubank",texto:"Compra aprovada\nCompra de R$ 45,90 APROVADA em PADARIA LISBOA para o cartão com final 9876.",mov:true,saida:true,valor:45.9,loja:"PADARIA LISBOA",descr:"Padaria",tipo:"cartao",data:h,acc:"c2"},
+  {id:"d2",user_id:"",em:agora,app:"Banco de exemplo",texto:"Pix enviado\nVocê enviou R$ 120,00 para MARIA SOUZA.",mov:true,saida:true,valor:120,loja:"MARIA SOUZA",descr:"Pix para Maria",tipo:"pix",data:h,acc:"c1"},
+  {id:"d3",user_id:"",em:agora,app:"Cora",texto:"Compra no débito de R$ 32,00 em LANCHONETE",mov:true,saida:true,valor:32,loja:"LANCHONETE",descr:"Lanchonete",tipo:"debito",data:h,acc:""},
+  {id:"d4",user_id:"",em:agora,app:"Nubank",texto:"Compra de R$ 180,00 APROVADA em POSTO IPIRANGA",mov:true,saida:true,valor:180,loja:"POSTO IPIRANGA",descr:"Posto de gasolina",tipo:"cartao",data:somaD(h,-1),acc:"c2"}]}
+/* lê os avisos dos últimos 45 dias (barato: só uma consulta na tabela); devolve true se mudou algo */
+async function lerAvisos(forcar){if(!P||(!forcar&&Date.now()-avTs<15e3))return false;avTs=Date.now();const ant=JSON.stringify(avisos);
+  try{if(demo()){const m=JSON.parse(ls.get("demo-avisos")||"{}");avisos=avDemo().map(a=>m[a.id]!=null?{...a,acc:m[a.id]}:a)}
+    else{const r=await P.sb().from("banco_avisos").select("id,user_id,em,app,texto,mov,saida,valor,loja,descr,tipo,data,acc").eq("dono",P.user().id).gte("em",new Date(Date.now()-45*864e5).toISOString()).order("em",{ascending:false}).limit(400);
+      if(r.error)return false;avisos=r.data||[]}}catch(e){return false}
+  return JSON.stringify(avisos)!==ant}
+/* o aviso vira uma "transação" como as do banco (mesmo sinal: no cartão, positivo = gasto; na conta, negativo = saída) */
+const avTx=a=>{const c=(doc&&doc.contas[a.acc])||{},v=Math.abs(+a.valor||0);
+  return {id:"av:"+a.id,acc:a.acc||"",data:a.data||String(a.em||"").slice(0,10),compra:"",desc:a.descr||a.loja||"Aviso do banco",raw:a.texto||"",loja:a.loja||"",valor:c.tipo==="CREDIT"?(a.saida?v:-v):(a.saida?-v:v),cat:"",st:"AVISO",parc:0}};
+/* troca a conta de um aviso (a IA errou ou não soube) */
+async function avConta(id,acc){try{if(demo()){const m=JSON.parse(ls.get("demo-avisos")||"{}");m[id]=acc;ls.set("demo-avisos",JSON.stringify(m))}
+    else{const r=await P.sb().from("banco_avisos").update({acc}).eq("id",id);if(r.error)throw r.error}
+    const a=avisos.find(x=>x.id===id);if(a)a.acc=acc;await confere()}catch(e){aviso("Não consegui trocar a conta: "+(e.message||e))}desenha();pedeIA()}
+/* endereço para o MacroDroid: gera um código novo para quem entrou (o anterior para de valer) */
+async function avGera(){if(demo())return aviso("No modo demonstração não dá para gerar o endereço.");avGerando=true;desenha();
+  try{const r=await P.sb().functions.invoke("banco",{body:{acao:"token"}});if(r.error||!r.data||!r.data.token)throw new Error("a função “banco” ainda não tem os avisos do celular. Publique a versão nova.");
+    avEnd=`${r.data.url}?aviso=${r.data.token}`}catch(e){aviso("Não consegui gerar: "+(e.message||e))}finally{avGerando=false}desenha()}
+async function avCopia(){try{await navigator.clipboard.writeText(avEnd);aviso("Endereço copiado. Cole no MacroDroid.")}catch(e){const i=el.querySelector("#bk-avend");if(i){i.focus();i.select()}aviso("Toque e segure no endereço para copiar.")}}
 
 /* ---------- documento compartilhado (sempre lê o rev e grava com .eq("rev")) ---------- */
 async function ler(){
@@ -440,6 +470,7 @@ function exemplo(){/* modo demonstração: dados de mentira para ver a tela */co
       {id:"x10",acc:"c1",data:d(1),desc:"Rendimentos",raw:"",valor:0.07,tipo:"CREDIT",cat:"Proceeds interests and dividends",st:"POSTED",loja:""}],erros:[]}}
 async function buscar(forcar){
   if(buscando||!P)return;if(!doc)await ler();
+  if(await lerAvisos(forcar)){await confere();desenha();pedeIA()}
   /* busca de novo se a última tem mais de 5 minutos (com conexão em erro, 15 minutos): ao abrir o app e ao voltar para ele */
   if(!forcar&&dados&&Date.now()-dados.ts<((dados.erros||[]).length?15*60e3:5*60e3))return;
   if(!demo()&&!meusItens().length){erro="";return}
@@ -456,8 +487,10 @@ async function buscar(forcar){
     if(falhou.length&&dados){const ant=new Set((dados.contas||[]).filter(c=>falhou.some(p=>String(c.item||"").startsWith(p))).map(c=>c.id)),tem=new Set((r.contas||[]).map(c=>c.id));
       r={...r,contas:[...(r.contas||[]),...(dados.contas||[]).filter(c=>ant.has(c.id)&&!tem.has(c.id))],txs:[...(r.txs||[]),...(dados.txs||[]).filter(t=>ant.has(t.acc)&&!tem.has(t.acc))]}}
     dados={...r,ts:Date.now()};ls.set(ck(),JSON.stringify(dados));
-    const novas=(r.contas||[]).filter(c=>!doc.contas[c.id]);
-    if(novas.length)await muda(b=>{for(const c of novas)if(!b.contas[c.id])b.contas[c.id]={lado:String(c.doc||"").replace(/\D/g,"").length===14?"e":"p",alvo:"",nome:c.nome,tipo:c.tipo,banco:c.banco,num:c.num}});
+    /* item (conexão) de cada conta fica guardado: a função usa para saber de quem é a conta quando chega aviso do celular */
+    const novas=(r.contas||[]).filter(c=>!doc.contas[c.id]),semItem=(r.contas||[]).filter(c=>c.item&&doc.contas[c.id]&&doc.contas[c.id].item!==c.item);
+    if(novas.length||semItem.length)await muda(b=>{for(const c of novas)if(!b.contas[c.id])b.contas[c.id]={lado:String(c.doc||"").replace(/\D/g,"").length===14?"e":"p",alvo:"",nome:c.nome,tipo:c.tipo,banco:c.banco,num:c.num,item:c.item};
+      for(const c of semItem)if(b.contas[c.id])b.contas[c.id].item=c.item});
   }catch(e){erro=e.message||String(e)}finally{buscando=false}
   await confere();desenha();pedeIA()}
 
@@ -475,7 +508,8 @@ function fila(){
   const out=[],dup=[],rend=[];if(!dados||!doc)return {out,dup,rend};
   /* compra pendente do cartão (p:1) que o banco já trocou pela definitiva (outro código): o lançamento do app fica livre para ligar com a definitiva */
   const vivos=new Set((dados.txs||[]).map(t=>t.id));
-  const ex=P.existentes(),usados=new Set(Object.entries(doc.feito).filter(([id,f])=>!f.p||vivos.has(id)).map(([,f])=>f.t).filter(Boolean)),esp=espelhos();
+  /* aviso do celular já lançado não prende o lançamento: o movimento do Pluggy que chegar depois liga com ele */
+  const ex=P.existentes(),usados=new Set(Object.entries(doc.feito).filter(([id,f])=>!id.startsWith("av:")&&(!f.p||vivos.has(id))).map(([,f])=>f.t).filter(Boolean)),esp=espelhos();
   for(const t of dados.txs||[]){const c=doc.contas[t.acc];if(!c||c.lado!==P.lado||!c.alvo||doc.feito[t.id]||esp.has(t.id)||!meu(t.acc))continue;
     const cred=c.tipo==="CREDIT",pend=t.st==="PENDING";
     /* conta: espera o banco confirmar (a pendente pode mudar de código).
@@ -496,6 +530,18 @@ function fila(){
     /* pagamento que não bateu pelo valor: a página pode dizer de qual fatura parece ser (pelo banco que recebeu o Pix) */
     const fp=saida&&!cred&&P.faturaDe?P.faturaDe({txt:[t.desc,t.raw,t.loja].join(" "),banco:[c.banco,c.nome].join(" "),alvo:c.alvo,data,valor},usados):null;
     out.push({t,c,saida,valor,data,alvo:c.alvo,fat:saida&&!cred&&(!!fp||ehFatura(t)),fp,pend})}
+  /* avisos do celular: se o Pluggy já trouxe o mesmo movimento (mesma conta, valor e lado, até 3 dias), vale o do Pluggy */
+  const doBanco=new Set();
+  for(const a of avisos){if(!a.mov)continue;const t=avTx(a);if(doc.feito[t.id])continue;const valor=Math.round(Math.abs(+a.valor||0)*100)/100;if(valor<0.01||t.data<doc.inicio)continue;
+    if(!a.acc){if(demo()||a.user_id===eu())out.push({t,c:{},saida:!!a.saida,valor,data:t.data,alvo:"",fat:false,fp:null,pend:false,av:a});continue}/* sem conta: a pessoa escolhe */
+    const c=doc.contas[a.acc];if(!c||c.lado!==P.lado||!c.alvo||!meu(a.acc))continue;const cred=c.tipo==="CREDIT",saida=!!a.saida;if(cred&&!saida)continue;
+    const b=(dados&&dados.txs||[]).find(o=>!doBanco.has(o.id)&&o.acc===a.acc&&Math.abs(Math.abs(+o.valor||0)-valor)<0.011&&(cred?+o.valor>0:+o.valor<0)===saida&&dif(o.compra||o.data,t.data)<=3);
+    if(b){doBanco.add(b.id);continue}
+    const par=x=>!usados.has(x.id)&&(x.alvo===c.alvo||(x.alvo==="*conta"&&c.alvo.startsWith("conta:")))&&!!x.saida===saida&&Math.abs(x.valor-valor)<0.011;
+    const m=ex.find(x=>par(x)&&!x.ate&&dif(x.data,t.data)<=3)||ex.find(x=>par(x)&&x.ate&&t.data<=x.ate&&dif(x.ate,t.data)<=45);
+    if(m){usados.add(m.id);dup.push([t.id,m.id,false]);continue}
+    const fp=saida&&!cred&&P.faturaDe?P.faturaDe({txt:[t.desc,t.raw,t.loja].join(" "),banco:[c.banco,c.nome].join(" "),alvo:c.alvo,data:t.data,valor},usados):null;
+    out.push({t,c,saida,valor,data:t.data,alvo:c.alvo,fat:saida&&!cred&&(!!fp||ehFatura(t)),fp,pend:false,av:a})}
   out.sort((a,b)=>b.data.localeCompare(a.data));return {out,dup,rend}}
 /* ---------- conferência: saldo do app × saldo do banco ----------
    Para cada conta (não cartão) deste lado ligada a uma conta do app: o banco informa o saldo; o app calcula o dele até o dia do último
@@ -506,7 +552,7 @@ function conferencia(){if(!P||!P.saldoConta||!dados||!doc)return [];const {out,r
   for(const c of dados.contas||[]){const k=doc.contas[c.id];if(c.tipo==="CREDIT"||!k||k.lado!==P.lado||!k.alvo||!k.alvo.startsWith("conta:")||!meu(c.id)||c.saldo==null||!isFinite(+c.saldo))continue;
     let ate="";for(const t of dados.txs||[])if(t.acc===c.id&&t.data&&t.data<=h&&t.data>ate)ate=t.data;ate=ate||h;
     const nome=k.alvo.slice(6),app=P.saldoConta(nome,ate);if(app==null)continue;
-    const f=out.filter(x=>x.t.acc===c.id),fs=f.reduce((s,x)=>s+(x.saida?-x.valor:x.valor),0),rd=rend.filter(x=>x.t.acc===c.id),rs=r2b(rd.reduce((s,x)=>s+x.valor,0));
+    const f=out.filter(x=>x.t.acc===c.id&&!x.av),fs=f.reduce((s,x)=>s+(x.saida?-x.valor:x.valor),0),rd=rend.filter(x=>x.t.acc===c.id),rs=r2b(rd.reduce((s,x)=>s+x.valor,0));
     const dif=r2b(+c.saldo-app-fs),ok=Math.abs(dif)<0.01&&!rd.length,auto=rd.length>0&&dif>=-0.005&&dif<=rs+0.01;
     R.push({id:c.id,nome,banco:r2b(+c.saldo),app:r2b(app),ate,nf:f.length,fs:r2b(fs),rd,rs,dif,ok,auto,cxs:P.caixinhasDe?P.caixinhasDe(nome):[]})}
   return R}
@@ -559,14 +605,14 @@ async function confere(){/* o que já estava lançado no app fica ligado ao banc
   const {dup,out}=fila();if(dup.length)try{await muda(b=>{for(const [t,m,p] of dup)if(!b.feito[t])b.feito[t]={s:"d",t:m,d:hoje(),...(p?{p:1}:{})}})}catch(e){}
   await avisaLigados();await autoRend();
   /* movimentos que a página sabe lançar sozinha (ex.: guardar ou resgatar dinheiro da caixinha) */
-  if(!P.auto||autoRodando)return;const L=out.map(x=>{const a=P.auto(x);return a?{...x,...a,obs:`Banco: ${limpa(x.t.desc)}`}:null}).filter(Boolean);if(!L.length)return;
+  if(!P.auto||autoRodando)return;const L=out.filter(x=>!x.av).map(x=>{const a=P.auto(x);return a?{...x,...a,obs:`Banco: ${limpa(x.t.desc)}`}:null}).filter(Boolean);if(!L.length)return;
   autoRodando=true;try{await ler();const F=L.filter(x=>!doc.feito[x.t.id]);if(!F.length)return;
     await muda(b=>{for(const x of F)b.feito[x.t.id]={s:"l",t:"",d:hoje()}});/* marca antes, para nunca lançar duas vezes */
     let novos;try{novos=await P.lancar(F)}catch(e){await muda(b=>{for(const x of F)delete b.feito[x.t.id]});return}
     await muda(b=>{F.forEach((x,i)=>{if(b.feito[x.t.id])b.feito[x.t.id].t=novos[i]||""})})}catch(e){}finally{autoRodando=false}}
 function sugestao(x){const s=sug[x.t.id]||{},ap=(doc.apr[P.lado]||{})[loja(x.t)];const op=P.cats(x.saida,x).map(o=>o[0]);
   const pd=P.padrao?P.padrao(x):"";/* padrão da página (ex.: rendimento vai para a própria conta) vem antes do que foi escolhido para a mesma loja e da IA */
-  const cat=pd&&op.includes(pd)?pd:(ap&&op.includes(ap)?ap:(s.cat&&op.includes(s.cat)?s.cat:""));return {desc:s.desc||limpa(x.t.loja||x.t.desc),cat}}
+  const cat=pd&&op.includes(pd)?pd:(ap&&op.includes(ap)?ap:(s.cat&&op.includes(s.cat)?s.cat:""));return {desc:s.desc||(x.av&&x.av.descr)||limpa(x.t.loja||x.t.desc),cat}}
 const limpa=s=>String(s||"").replace(/\*/g," ").replace(/\s+/g," ").trim().toLowerCase().replace(/(^|\s)\S/g,m=>m.toUpperCase()).slice(0,40);
 let iaDeNovo=false;
 async function pedeIA(){
@@ -581,8 +627,9 @@ async function pedeIA(){
 async function lancar(ids){
   const F=fila().out,L=[];for(const id of ids){const x=F.find(y=>y.t.id===id);if(!x)continue;
     const row=el.querySelector(`[data-it="${CSS.escape(id)}"]`);const desc=(row?row.querySelector("[data-desc]").value:sugestao(x).desc).trim(),cat=row?row.querySelector("[data-cat]").value:sugestao(x).cat;
+    if(!x.alvo){aviso("Escolha de qual conta é o aviso antes de lançar.");return}
     if(!cat){aviso("Escolha a categoria antes de lançar.");if(row)row.querySelector("[data-cat]").focus();return}
-    L.push({...x,desc:desc||limpa(x.t.desc),cat,obs:`Banco: ${limpa(x.t.desc)}`})}
+    L.push({...x,desc:desc||limpa(x.t.desc),cat,obs:x.av?`Aviso do celular: ${limpa(x.av.loja||x.t.desc)}`:`Banco: ${limpa(x.t.desc)}`})}
   if(!L.length)return;
   try{const novos=await P.lancar(L);
     await muda(b=>{L.forEach((x,i)=>{b.feito[x.t.id]={s:"l",t:novos[i]||"",d:hoje(),...(x.pend?{p:1}:{})};const k=loja(x.t);if(k){b.apr[P.lado]=b.apr[P.lado]||{};b.apr[P.lado][k]=x.cat}})});
@@ -628,10 +675,11 @@ async function carregaMembros(){if(demo()||membro())return;try{const r=await P.s
 function ui(){if(el)return el;el=document.createElement("div");el.id="banco";el.hidden=true;el.setAttribute("role","dialog");el.setAttribute("aria-modal","true");el.setAttribute("aria-label","Bancos");document.body.appendChild(el);
   el.addEventListener("click",e=>{if(e.target===el)return fecha();if(e.target.classList&&e.target.classList.contains("bk-sheet")){menu=false;return desenha()}const b=e.target.closest("button");if(!b)return;const a=b.dataset;
     if(a.x!==undefined)fecha();else if(a.menu!==undefined){menu=true;desenha()}else if(a.smx!==undefined){menu=false;desenha()}else if(a.aba){aba=a.aba;menu=false;desenha()}else if(a.ok)lancar([a.ok]);else if(a.fp)essaFatura(a.fp);else if(a.ign)ignorar([a.ign]);
-    else if(a.todos!==undefined){const ids=fila().out.filter(x=>!x.fat&&(el.querySelector(`[data-it="${CSS.escape(x.t.id)}"] [data-cat]`)||{}).value).map(x=>x.t.id);if(ids.length)lancar(ids);else aviso("Nenhum lançamento com categoria escolhida.")}
+    else if(a.todos!==undefined){const ids=fila().out.filter(x=>!x.fat&&x.alvo&&(el.querySelector(`[data-it="${CSS.escape(x.t.id)}"] [data-cat]`)||{}).value).map(x=>x.t.id);if(ids.length)lancar(ids);else aviso("Nenhum lançamento com categoria escolhida.")}
     else if(a.buscar!==undefined){menu=false;buscar(true)}else if(a.salvar!==undefined)salvaConfig();else if(a.avl!==undefined)ligaAvisos();else if(a.avd!==undefined)desligaAvisos();else if(a.avt!==undefined)testaAvisos();else if(a.desf){desfaz(a.desf)}
-    else if(a.acerta)acerta(a.acerta);else if(a.cxc){cxEd=a.cxc;desenha();const i=el.querySelector("#bk-cxv");if(i)i.focus()}else if(a.cxx!==undefined){cxEd="";desenha()}else if(a.cxs)cxSalva(a.cxs);else if(a.cxr)cxRend(a.cxr);else if(a.cxa)cxAcerta(a.cxa)});
+    else if(a.avg!==undefined)avGera();else if(a.avc!==undefined)avCopia();else if(a.acerta)acerta(a.acerta);else if(a.cxc){cxEd=a.cxc;desenha();const i=el.querySelector("#bk-cxv");if(i)i.focus()}else if(a.cxx!==undefined){cxEd="";desenha()}else if(a.cxs)cxSalva(a.cxs);else if(a.cxr)cxRend(a.cxr);else if(a.cxa)cxAcerta(a.cxa)});
   el.addEventListener("change",async e=>{const s=e.target;
+    if(s.dataset.avacc){avConta(s.dataset.avacc,s.value);return}
     if(s.dataset.de){const it=s.dataset.de;try{await muda(b=>{b.itemDe=b.itemDe||{};if(s.value)b.itemDe[it]=s.value;else delete b.itemDe[it]});aviso("Salvo")}catch(err){aviso(err.message)}desenha();return}
     if(s.dataset.lado||s.dataset.alvo){const id=s.dataset.lado||s.dataset.alvo;
     try{await muda(b=>{const c=b.contas[id];if(!c)return;if(s.dataset.lado){if(c.lado!==s.value){c.lado=s.value;c.alvo=""}}else c.alvo=s.value});await confere()}catch(err){aviso(err.message)}desenha();pedeIA()}});
@@ -643,6 +691,8 @@ async function salvaConfig(){const t=el.querySelector("#bk-itens").value,ini=el.
   const itens=[...new Set(t.split(/[\s,;]+/).map(s=>s.trim()).filter(s=>/^[0-9a-f-]{20,40}$/i.test(s)))];
   try{await muda(b=>{b.itens=itens;if(/^\d{4}-\d{2}-\d{2}$/.test(ini))b.inicio=ini});aviso("Conexões salvas");await buscar(true)}catch(e){aviso(e.message)}}
 function opts(L,v,vazio){return (vazio?`<option value="">${esc(vazio)}</option>`:"")+L.map(([val,lab])=>`<option value="${esc(val)}"${val===v?" selected":""}>${esc(lab)}</option>`).join("")}
+/* contas do banco que um aviso do celular pode ser (as ligadas a uma conta ou cartão do app, de quem entrou) */
+const avContas=()=>Object.entries(doc.contas).filter(([id,c])=>c.lado&&c.lado!=="x"&&c.alvo&&(demo()||!membro()||meu(id))).map(([id,c])=>[id,`${c.lado==="e"?"Empresa":"Pessoal"} · ${c.alvo.startsWith("card:")?"Cartão ":"Conta "}${c.alvo.slice(c.alvo.indexOf(":")+1)}`]).sort((a,b)=>a[1].localeCompare(b[1]));
 const nomeConta=c=>`${esc(c.banco||"")}${c.banco?" · ":""}${esc(c.nome||"")}${c.num?" ••"+esc(String(c.num).slice(-4)):""}`;
 function desenha(){if(!el||el.hidden||!doc){conta();return}
   const {out}=fila(),semAlvo=doLado().filter(([,c])=>!c.alvo),tabs=[["fila",`Para confirmar${out.length?" ("+out.length+")":""}`],["feitos","Já lançados"],["conf","Conexões"]];
@@ -662,16 +712,22 @@ function desenha(){if(!el||el.hidden||!doc){conta();return}
     else if(!out.length)h+=`<p class="bk-m">${dados?"Nada novo para confirmar. Tudo o que veio do banco já está no app.":""}</p>`;
     else{h+=`<p class="bk-m">Confira a descrição e a categoria e toque em <b>Lançar</b>. O que não for gasto (pagamento de fatura, transferência entre suas contas) você pode ignorar.</p><div style="margin-bottom:8px"><button class="pri" data-todos>Lançar todos com categoria</button></div>`;
       for(const x of out){const s=sugestao(x);
-        h+=`<div class="bk-it" data-it="${esc(x.t.id)}"><div><b style="font-weight:600">${br(x.data)}</b> · ${esc(limpa(x.t.desc))}<span class="bk-b ${x.saida?"out":"in"}">${x.saida?"saída":"entrada"}</span>${x.fp?`<span class="bk-b pend">parece a fatura ${esc(x.fp.card)} de ${br(x.fp.due)}</span>`:x.fat?`<span class="bk-b pend">parece pagamento de fatura</span>`:""}${x.pend?`<span class="bk-b pend">pendente no banco</span>`:""}${x.t.parc>1?`<span class="bk-b pend">parcelado ${x.t.nparc?x.t.nparc+"/":""}${x.t.parc}x</span>`:""}
-          <small>${esc(P.nomeAlvo(x.alvo))} · ${nomeConta(x.c)}${x.t.cat?" · banco diz: "+esc(x.t.cat):""}${x.fp?` · no app essa fatura tem ${brl(x.fp.valor)}`:""}</small></div><div class="bk-v">${brl(x.valor)}</div>
-          <div class="bk-f"><input data-desc value="${esc(s.desc)}" aria-label="Descrição" maxlength="60"><select data-cat aria-label="Categoria">${opts(P.cats(x.saida,x),s.cat,"Escolha a categoria")}</select>${x.fp?`<button class="pri" data-fp="${esc(x.t.id)}">É essa fatura (marcar paga)</button>`:""}<button class="${x.fp?"":"pri"}" data-ok="${esc(x.t.id)}">Lançar</button><button data-ign="${esc(x.t.id)}">Ignorar</button></div></div>`}}}
-  else if(aba==="feitos"){const tx=Object.fromEntries((dados&&dados.txs||[]).map(t=>[t.id,t]));
+        h+=`<div class="bk-it" data-it="${esc(x.t.id)}"><div><b style="font-weight:600">${br(x.data)}</b> · ${esc(limpa(x.t.desc))}<span class="bk-b ${x.saida?"out":"in"}">${x.saida?"saída":"entrada"}</span>${x.fp?`<span class="bk-b pend">parece a fatura ${esc(x.fp.card)} de ${br(x.fp.due)}</span>`:x.fat?`<span class="bk-b pend">parece pagamento de fatura</span>`:""}${x.pend?`<span class="bk-b pend">pendente no banco</span>`:""}${x.av?`<span class="bk-b in">aviso do celular</span>`:""}${x.t.parc>1?`<span class="bk-b pend">parcelado ${x.t.nparc?x.t.nparc+"/":""}${x.t.parc}x</span>`:""}
+          <small>${x.alvo?esc(P.nomeAlvo(x.alvo))+" · ":""}${x.av?esc(x.av.app||"celular"):nomeConta(x.c)}${x.t.cat?" · banco diz: "+esc(x.t.cat):""}${x.fp?` · no app essa fatura tem ${brl(x.fp.valor)}`:""}</small>${x.av?`<small class="bk-avt">“${esc(String(x.av.texto||"").replace(/\s+/g," ").slice(0,160))}”</small>`:""}</div><div class="bk-v">${brl(x.valor)}</div>
+          ${x.av?`<div class="bk-f"><select data-avacc="${esc(x.av.id)}" aria-label="De qual conta é">${opts(avContas(),x.av.acc||"",x.av.acc?"":"De qual conta é? Escolha")}</select></div>`:""}
+          <div class="bk-f"><input data-desc value="${esc(s.desc)}" aria-label="Descrição" maxlength="60"><select data-cat aria-label="Categoria">${opts(P.cats(x.saida,x),s.cat,"Escolha a categoria")}</select>${x.fp?`<button class="pri" data-fp="${esc(x.t.id)}">É essa fatura (marcar paga)</button>`:""}<button class="${x.fp?"":"pri"}" data-ok="${esc(x.t.id)}"${x.alvo?"":" disabled"}>Lançar</button><button data-ign="${esc(x.t.id)}">Ignorar</button></div></div>`}}}
+  else if(aba==="feitos"){const tx=Object.fromEntries([...(dados&&dados.txs||[]),...avisos.filter(a=>a.acc).map(avTx)].map(t=>[t.id,t]));
     const L=Object.entries(doc.feito).filter(([id])=>tx[id]&&doc.contas[tx[id].acc]&&doc.contas[tx[id].acc].lado===P.lado&&meu(tx[id].acc)).sort((a,b)=>(tx[b[0]].data||"").localeCompare(tx[a[0]].data||"")).slice(0,80);
     h+=L.length?`<p class="bk-m">O que veio do banco e o que aconteceu com cada um. “Voltar” devolve para a caixa (não apaga o lançamento do app).</p>`+L.map(([id,f])=>{const t=tx[id];const v=Math.abs(+t.valor||0);
       return `<div class="bk-c"><span>${br(t.compra||t.data)} · ${esc(limpa(t.desc))} · ${brl(v)}<span class="bk-b ${f.s==="i"?"pend":"ok"}">${f.s==="l"?"lançado":f.s==="d"?"já estava no app":f.s==="r"?"rendimento conferido":"ignorado"}</span></span><button data-desf="${esc(id)}">Voltar</button></div>`}).join(""):`<p class="bk-m">Nada por aqui ainda.</p>`}
   else{const cs=Object.entries(doc.contas);
     h+=`<div class="bk-sec">Avisos no celular</div><p class="bk-m">${avisoSt==="sim"?`<span class="bk-b ok" style="margin:0 6px 0 0">ligado</span>Este aparelho recebe um aviso quando o banco manda gasto novo (o app confere de hora em hora, das 7h às 22h; o banco atualiza uma vez por dia).`:avisoSt==="bloq"?`<span class="bk-b pend" style="margin:0 6px 0 0">bloqueado</span>As notificações deste site estão bloqueadas no navegador. Libere em Configurações › Notificações e volte aqui.`:pushOk()?"Receba um aviso neste aparelho quando o banco mandar gasto novo para confirmar.":"Este navegador não recebe avisos. No iPhone, instale o app na tela de início primeiro."}${membro()?" Você recebe só os avisos dos bancos marcados como seus.":""}</p>
       <div class="bk-av">${avisoSt==="sim"?`<button data-avt>Mandar um teste</button><button data-avd>Desligar neste aparelho</button>`:pushOk()&&avisoSt!=="bloq"&&!demo()?`<button class="pri" data-avl>Ligar avisos</button>`:""}</div>`;
+    {const M=avisos.filter(a=>demo()||a.user_id===eu()),u=M[0],sete=M.filter(a=>Date.parse(a.em)>Date.now()-7*864e5);
+    h+=`<div class="bk-sec">Avisos do celular (Android)</div><p class="bk-m">Com o app <b>MacroDroid</b> no celular, cada notificação do app do banco (compra, Pix) chega aqui em segundos, sem esperar o Meu Pluggy. A IA lê o texto e o gasto aparece em <b>Para confirmar</b>. Quando o banco mandar o mesmo movimento depois, o app liga os dois e não duplica.</p>
+      <p class="bk-m">${u?`<span class="bk-b ok" style="margin:0 6px 0 0">recebendo</span>Último aviso deste login: ${new Date(u.em).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})} (${u.app?esc(u.app)+", ":""}${u.mov?"movimento de "+brl(u.valor):"não era movimento"}). ${sete.length} nos últimos 7 dias.`:"Nenhum aviso recebido ainda deste login."}</p>
+      ${avEnd?`<label for="bk-avend">Seu endereço para o MacroDroid (é pessoal: não mande para ninguém)</label><input id="bk-avend" readonly value="${esc(avEnd)}" style="width:100%;box-sizing:border-box;font-size:13px"><div class="bk-av"><button class="pri" data-avc>Copiar endereço</button></div><p class="bk-m" style="font-size:13px">O endereço aparece só agora. Se perder, gere outro: o antigo para de funcionar.</p>`
+        :`<div class="bk-av"><button ${u?"":`class="pri" `}data-avg${avGerando?" disabled":""}>${avGerando?"Gerando…":u?"Gerar endereço novo":"Gerar endereço para o MacroDroid"}</button></div>${u?`<p class="bk-m" style="font-size:13px">Gerar de novo desliga o endereço que está no MacroDroid; use só se trocar de celular ou desconfiar que alguém viu.</p>`:""}`}`}
     h+=`<div class="bk-sec">Conexões do Meu Pluggy</div><p class="bk-m">No <b>dashboard.pluggy.ai</b>, abra a sua aplicação: cada conexão tem um <b>Item ID</b>. Cole aqui, um por linha. Os IDs não são senha; as chaves ficam só no Supabase.</p>
       <textarea id="bk-itens" placeholder="Um Item ID por linha" spellcheck="false">${esc(doc.itens.join("\n"))}</textarea>
       <label for="bk-ini">Trazer lançamentos a partir de</label><input type="date" id="bk-ini" value="${esc(doc.inicio)}">
@@ -721,10 +777,13 @@ return {
   abrir:abre,
   /* voltou para o app (trocou de aba ou de aplicativo e voltou): traz o que o banco mandou de novo */
   voltou(){if(P&&doc&&document.visibilityState==="visible")buscar(false).then(()=>{conta();lembrete()}).catch(()=>{})},
+  /* avisos do celular: confere a cada 30 segundos com o app na tela (só uma consulta pequena na tabela) */
+  async avisos(){if(!P||!doc||document.visibilityState!=="visible"||buscando)return;if(await lerAvisos(false)){await confere();conta();desenha();pedeIA()}},
   /* a página chama depois de mudar os dados: confere de novo o que já está lançado */
   atualizar(){clearTimeout(tAt);tAt=setTimeout(async()=>{if(!P||!doc)return;await confere();conta();if(el&&!el.hidden)desenha()},1200)}};
 })();
 document.addEventListener("visibilitychange",()=>window.Banco&&Banco.voltou());
+setInterval(()=>window.Banco&&Banco.avisos(),30000);
 /* versão nova do app: ao abrir e ao voltar para o app, pergunta ao site se há versão nova (sw.js). Quando há, ela é instalada
    e a página recarrega sozinha: na hora, se o app acabou de abrir; senão, na próxima vez que ele voltar para a tela
    (para não perder um lançamento sendo digitado) */
