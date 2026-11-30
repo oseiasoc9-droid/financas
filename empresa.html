@@ -396,7 +396,8 @@ const eu=()=>{const u=P&&P.user()||{};return u.eu||u.id},membro=()=>!demo()&&eu(
 const ck=()=>"financas-banco-"+(demo()?"demo":eu());
 /* de quem é cada conta do banco: pelo Item ID (conexão) que trouxe a conta */
 const itemDaConta=acc=>{const c=(dados&&dados.contas||[]).find(c=>c.id===acc);return c?c.item:""};
-const meu=acc=>!membro()||((doc&&doc.itemDe)||{})[itemDaConta(acc)]===eu();
+/* quem entrou como membro (a Tainá) vê na caixa os bancos marcados como dela e TODAS as compras de cartão (pedido dele, 30/11/2026: ela precisa reconhecer de onde veio a compra); só as contas do dono ficam de fora */
+const meu=acc=>!membro()||((doc&&doc.itemDe)||{})[itemDaConta(acc)]===eu()||((doc&&doc.contas[acc])||{}).tipo==="CREDIT";
 const meusItens=()=>membro()?doc.itens.filter(i=>(doc.itemDe||{})[i]===eu()):doc.itens;
 /* banco sem movimento novo há mais de 2 dias (o Meu Pluggy às vezes demora a buscar; o botão "Atualizar" do site dele resolve).
    Mostra só os bancos deste lado e de quem entrou; banco sem nenhum movimento nos últimos 90 dias fica de fora */
@@ -469,12 +470,12 @@ async function buscar(forcar){
   if(await lerAvisos(forcar)){await confere();desenha();pedeIA()}
   /* busca de novo se a última tem mais de 5 minutos (com conexão em erro, 15 minutos): ao abrir o app e ao voltar para ele */
   if(!forcar&&dados&&Date.now()-dados.ts<((dados.erros||[]).length?15*60e3:5*60e3))return;
-  if(!demo()&&!meusItens().length){erro="";return}
+  if(!demo()&&!(doc.itens||[]).length){erro="";return}
   buscando=true;erro="";desenha();
   try{let r;
     if(demo())r=exemplo();
     else{const desde=doc.inicio<somaD(hoje(),-90)?somaD(hoje(),-90):doc.inicio;
-      const x=await Promise.race([P.sb().functions.invoke("banco",{body:{acao:"buscar",itens:meusItens(),desde}}),new Promise(ok=>setTimeout(()=>ok({error:{tempo:1}}),60000))]);
+      const x=await Promise.race([P.sb().functions.invoke("banco",{body:{acao:"buscar",itens:doc.itens,desde}}),new Promise(ok=>setTimeout(()=>ok({error:{tempo:1}}),60000))]);
       if(x.error){const st=x.error.context&&x.error.context.status;let msg="";try{msg=(await x.error.context.json()).erro||""}catch(e){}
         throw new Error(x.error.tempo?"O banco demorou para responder. Tente de novo daqui a pouco.":st===404?"A função “banco” ainda não foi publicada no Supabase.":st===503?"Faltam as chaves do Pluggy nos segredos do Supabase.":st===403?"Esta conta não está liberada no segredo BANCO_USUARIOS do Supabase.":msg||"Não consegui falar com o Pluggy.")}
       r=x.data}

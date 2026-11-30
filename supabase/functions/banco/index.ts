@@ -279,7 +279,8 @@ async function cron() {
     const anota = [...(primeira ? cand.map((x) => x.t.id).concat("__inicio") : naoVistos.map((x) => x.t.id))].map((tx) => ({ dono, tx }));
     let enviados = 0;
     for (const s of S) {
-      const eu = s.user_id === dono, L = eu ? novos : novos.filter((x) => itemDe[x.item] === s.user_id);
+      // membro: os bancos marcados como dele e todas as compras de cartão (pedido do Oseias, 30/11/2026)
+      const eu = s.user_id === dono, L = eu ? novos : novos.filter((x) => itemDe[x.item] === s.user_id || x.c.tipo === "CREDIT");
       if (!L.length) continue;
       const nomeDe = (x: { item: string }) => { const m = M.find((m) => m.membro === itemDe[x.item]); return eu && m && m.nome ? m.nome + " · " : ""; };
       const linha = (x: (typeof L)[0]) => `${nomeDe(x)}${String(x.c.alvo || "").replace(/^\w+:/, "") || limpa(x.c.nome)}: ${limpa(x.t.loja || x.t.desc)} ${x.saida ? "" : "+"}${brl(x.valor)}`;
@@ -445,8 +446,9 @@ Deno.serve(async (req) => {
     if (b.acao === "buscar") {
       if (!Deno.env.get("PLUGGY_CLIENT_ID") || !Deno.env.get("PLUGGY_CLIENT_SECRET")) return json({ erro: "sem chave do Pluggy" }, 503);
       let itens = [...new Set((Array.isArray(b.itens) ? b.itens : []).map((s) => String(s).trim()).filter(ehId))].slice(0, 12);
-      // o membro só recebe os bancos que estão marcados como dele (Bancos > Conexões > De quem é)
-      if (!liberado) { const de = ((await docBanco(dono)).itemDe || {}) as Record<string, string>; itens = itens.filter((i) => de[i] === quem.id); }
+      // o membro (a Tainá) recebe as conexões do dono (desde 30/11/2026: a caixa dela mostra os bancos dela e todas as compras de cartão;
+      // o filtro das contas é feito no app). Só vale o que está no documento do dono.
+      if (!liberado) { const its = new Set(((await docBanco(dono)).itens || []).map(String)); itens = itens.filter((i) => its.has(i)); }
       if (!itens.length) return json({ erro: "nenhuma conexão cadastrada" }, 400);
       const desde = /^\d{4}-\d{2}-\d{2}$/.test(String(b.desde)) ? String(b.desde) : new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
       return json(await buscar(itens, desde));
