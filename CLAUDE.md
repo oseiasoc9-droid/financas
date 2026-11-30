@@ -11,7 +11,7 @@ Converse sempre em **português**. O Oseias não é programador. Explique o que 
 - **Supabase pessoal** do Oseias. URL e chave publishable estão no topo do `<script>` de cada página.
 - Tudo fica numa tabela `docs`, com as colunas `user_id`, `key`, `body` (jsonb), `rev` e `updated_at`, e RLS por usuário. Cada documento é um JSON.
 - O login é feito com e-mail e senha (`signInWithPassword`). Os cadastros novos estão travados. Ele e a esposa (Tainá) usam o mesmo login, às vezes ao mesmo tempo. Por isso **toda gravação precisa ler o `rev` atual, aplicar a mudança e gravar com `.eq("rev", rev)`, tentando de novo em caso de conflito**. Nunca sobrescreva às cegas.
-- `sw.js` é um service worker com cache do "shell" (constante `C`, hoje `financas-v89`). **Incremente a versão de `C` sempre que mudar `index.html`, `empresa.html` ou a lista `SHELL`**, senão o celular continua mostrando a versão antiga.
+- `sw.js` é um service worker com cache do "shell" (constante `C`, hoje `financas-v90`). **Incremente a versão de `C` sempre que mudar `index.html`, `empresa.html` ou a lista `SHELL`**, senão o celular continua mostrando a versão antiga.
 - PWA: `manifest.webmanifest`, `icon.svg`, `icon-192.png`.
 - **Versão nova chega sozinha** (desde 30/11/2026, depois de ele ver o PC e o celular presos na versão antiga): o `sw.js` busca a página e os `.js` com `cache:"no-cache"` (o GitHub Pages deixa o navegador guardar por 10 minutos) e instala o SHELL com `cache:"reload"`. No fim do bloco BANCO (igual nas duas páginas), a página pede `reg.update()` 3 s depois de abrir e sempre que volta para a tela; quando a versão nova assume (`controllerchange`), recarrega na hora se abriu há menos de 15 s ou está escondida, senão na próxima volta à tela (para não perder um lançamento sendo digitado). A caixa 🏦 busca o banco de novo se a última busca tem mais de 5 minutos, ao abrir e ao voltar para o app (`Banco.voltou`).
 - Tudo é HTML, CSS e JS num arquivo só por página, sem build e sem framework. Mantenha assim.
@@ -47,6 +47,7 @@ Converse sempre em **português**. O Oseias não é programador. Explique o que 
 
 ## Lado Pessoal (`index.html`)
 - Contas: MP Oseias, MP Tainá, cofrinhos (Olívia, Mary Kay, Projetos Tainá) e Caixa Preta (dinheiro físico).
+- **Fora do Painel** (desde 30/11/2026, pedido dele): em Contas › Configurar contas e caixinhas, cada conta ou caixinha tem o seletor “No Painel / Fora do Painel” (campo `oculta:true` em `cfg.contas`). Fora do Painel, ela some do saldo do Painel (abas Contas e Caixinhas, e do total), mas continua na tela Contas, nos lançamentos e no 🏦.
 - Categoria de gasto “Alimentação” (comer fora: almoço, lanche) criada em 29/11/2026 a pedido dele, classe Prazeres; “Feira” continua sendo a compra de mercado para casa. Os lançamentos antigos não foram mudados.
 - Ele gosta de deixar previsões de gastos recorrentes nos meses futuros, que vão sendo abatidas pelos gastos reais.
 - O pró-labore da InfoPro Digital cai na conta **MP Oseias**.
