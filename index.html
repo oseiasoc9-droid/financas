@@ -535,7 +535,8 @@ function fila(){
   for(const a of avisos){if(!a.mov)continue;const t=avTx(a);if(doc.feito[t.id])continue;const valor=Math.round(Math.abs(+a.valor||0)*100)/100;if(valor<0.01||t.data<doc.inicio)continue;
     if(!a.acc){if(demo()||a.user_id===eu())out.push({t,c:{},saida:!!a.saida,valor,data:t.data,alvo:"",fat:false,fp:null,pend:false,av:a});continue}/* sem conta: a pessoa escolhe */
     const c=doc.contas[a.acc];if(!c||c.lado!==P.lado||!c.alvo||!meu(a.acc))continue;const cred=c.tipo==="CREDIT",saida=!!a.saida;if(cred&&!saida)continue;
-    const b=(dados&&dados.txs||[]).find(o=>!doBanco.has(o.id)&&o.acc===a.acc&&Math.abs(Math.abs(+o.valor||0)-valor)<0.011&&(cred?+o.valor>0:+o.valor<0)===saida&&dif(o.compra||o.data,t.data)<=3);
+    /* o do banco tem data do dia do aviso em diante (até 1 dia antes, por fuso) e não é rendimento (o MP paga R$ 0,01 de rendimento todo dia) */
+    const b=(dados&&dados.txs||[]).find(o=>{const od=o.compra||o.data;return !doBanco.has(o.id)&&o.acc===a.acc&&Math.abs(Math.abs(+o.valor||0)-valor)<0.011&&(cred?+o.valor>0:+o.valor<0)===saida&&od>=somaD(t.data,-1)&&od<=somaD(t.data,3)&&!ehRendT(o,c)});
     if(b){doBanco.add(b.id);continue}
     const par=x=>!usados.has(x.id)&&(x.alvo===c.alvo||(x.alvo==="*conta"&&c.alvo.startsWith("conta:")))&&!!x.saida===saida&&Math.abs(x.valor-valor)<0.011;
     const m=ex.find(x=>par(x)&&!x.ate&&dif(x.data,t.data)<=3)||ex.find(x=>par(x)&&x.ate&&t.data<=x.ate&&dif(x.ate,t.data)<=45);
