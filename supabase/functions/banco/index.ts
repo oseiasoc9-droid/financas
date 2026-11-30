@@ -389,6 +389,16 @@ async function receberAviso(req: Request, tok: string) {
   const data = /^\d{4}-\d{2}-\d{2}$/.test(r.data) ? r.data : new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
   const acc = contas.some((c) => c.id === r.conta) ? r.conta : "";
   await db("banco_avisos", { method: "POST", body: JSON.stringify([{ ...base, mov, saida: !!r.saida, valor, loja: String(r.loja || "").slice(0, 80), descr: String(r.desc || "").slice(0, 60), tipo: r.tipo, data, acc }]) });
+  // aviso do próprio app na hora (antes só o de hora em hora, que pula o que o celular já capturou: o aviso não chegava nunca).
+  // Vai para o dono e para o membro que mandou; o outro membro recebe se for cartão ou banco marcado como dele (mesma regra da caixa)
+  if (mov) try {
+    const c = acc ? cs[acc] : undefined, cred = c?.tipo === "CREDIT";
+    const S: Insc[] = (await db(`push_inscricoes?select=endpoint,user_id,dono,p256dh,auth&dono=eq.${q(t.dono)}`)) || [];
+    const quer = (u: string) => u === t.dono || u === t.user_id || cred || (!!c?.item && de[c.item] === u);
+    const onde = c ? String(c.alvo || "").replace(/^\w+:/, "") : app || "banco";
+    const msg = { title: r.saida ? "Gasto novo para confirmar" : "Movimento novo para confirmar", body: `${onde}: ${limpa(r.loja || r.desc)} ${r.saida ? "" : "+"}${brl(valor)}\nToque para confirmar no app.`, url: `./${c?.lado === "e" ? "empresa.html" : "index.html"}?bancos=1`, tag: "banco-avisos", n: 1 };
+    for (const s of S) if (quer(s.user_id)) await avisa(s, msg);
+  } catch (e) { console.error("aviso push", (e as Error).message); }
   return json({ ok: true, mov, valor, loja: r.loja, conta: acc ? "ok" : "?" });
 }
 
