@@ -426,8 +426,8 @@ function exemplo(){/* modo demonstração: dados de mentira para ver a tela */co
       {id:"x10",acc:"c1",data:d(1),desc:"Rendimentos",raw:"",valor:0.07,tipo:"CREDIT",cat:"Proceeds interests and dividends",st:"POSTED",loja:""}],erros:[]}}
 async function buscar(forcar){
   if(buscando||!P)return;if(!doc)await ler();
-  /* se a última busca teve conexão com erro, tenta de novo depois de 15 minutos (sem erro, 3 horas) */
-  if(!forcar&&dados&&Date.now()-dados.ts<((dados.erros||[]).length?15*60e3:3*3600e3))return;
+  /* busca de novo se a última tem mais de 5 minutos (com conexão em erro, 15 minutos): ao abrir o app e ao voltar para ele */
+  if(!forcar&&dados&&Date.now()-dados.ts<((dados.erros||[]).length?15*60e3:5*60e3))return;
   if(!demo()&&!meusItens().length){erro="";return}
   buscando=true;erro="";desenha();
   try{let r;
@@ -705,9 +705,22 @@ return {
       if(!r.error){d=r.data&&r.data[0]?r.data[0].dono:"";ls.set(k,d)}}catch(e){}
     return {id:d||u.id,email:u.email,eu:u.id}},
   abrir:abre,
+  /* voltou para o app (trocou de aba ou de aplicativo e voltou): traz o que o banco mandou de novo */
+  voltou(){if(P&&doc&&document.visibilityState==="visible")buscar(false).then(()=>{conta();lembrete()}).catch(()=>{})},
   /* a página chama depois de mudar os dados: confere de novo o que já está lançado */
   atualizar(){clearTimeout(tAt);tAt=setTimeout(async()=>{if(!P||!doc)return;await confere();conta();if(el&&!el.hidden)desenha()},1200)}};
 })();
+document.addEventListener("visibilitychange",()=>window.Banco&&Banco.voltou());
+/* versão nova do app: ao abrir e ao voltar para o app, pergunta ao site se há versão nova (sw.js). Quando há, ela é instalada
+   e a página recarrega sozinha: na hora, se o app acabou de abrir; senão, na próxima vez que ele voltar para a tela
+   (para não perder um lançamento sendo digitado) */
+(function(){if(!("serviceWorker" in navigator))return;const t0=Date.now();let pend=false,ja=false;
+  const recarrega=()=>{if(ja)return;ja=true;location.reload()};
+  const tinha=!!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener("controllerchange",()=>{if(!tinha)return;if(Date.now()-t0<15000||document.visibilityState==="hidden")recarrega();else pend=true});
+  const confere=()=>navigator.serviceWorker.getRegistration().then(r=>r&&r.update()).catch(()=>{});
+  document.addEventListener("visibilitychange",()=>{if(document.visibilityState!=="visible")return;if(pend)recarrega();else confere()});
+  setTimeout(confere,3000)})();
 </script>
 <!-- BANCO:FIM -->
 <!-- VISUAL:INICIO (estilo limpo, inspirado na usabilidade do Mercado Pago; idêntico nas duas páginas) -->
