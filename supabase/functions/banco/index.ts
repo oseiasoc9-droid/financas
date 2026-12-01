@@ -319,7 +319,8 @@ loja: nome do estabelecimento ou da pessoa, como está no texto, sem códigos (v
 desc: descrição CURTA e clara de 1 a 4 palavras com inicial maiúscula (ex.: "Padaria", "Posto de gasolina", "Pix para Maria", "Pix de João").
 tipo: "cartao" (compra no cartão de crédito), "debito", "pix", "boleto" ou "outro".
 data: AAAA-MM-DD se a notificação disser o dia; senão vazio.
-conta: o id da conta da lista que recebeu o movimento (pelo banco/app, final do cartão, PJ ou pessoal, crédito = cartão de crédito, Pix/débito = conta). Vazio se não der para saber.`;
+conta: o id da conta da lista que recebeu o movimento (pelo banco/app, final do cartão, PJ ou pessoal, crédito = cartão de crédito, Pix/débito = conta). Vazio se não der para saber.
+A notificação também pode ser de um e-mail do banco (app Gmail): o remetente ou o assunto diz o banco (ex.: "Mercado Pago"). Vale a mesma regra: comprovante de compra, Pix, transferência ou pagamento que já aconteceu é mov = true; e-mail de propaganda, oferta, empréstimo, resumo, extrato ou fatura é mov = false.`;
 async function lerAviso(texto: string, contas: { id: string; txt: string }[]) {
   const key = Deno.env.get("ANTHROPIC_API_KEY");
   if (!key) throw new Error("sem chave da IA");
@@ -388,6 +389,18 @@ async function receberAviso(req: Request, tok: string) {
   const valor = Math.round(Math.abs(+r.valor || 0) * 100) / 100, mov = !!r.mov && valor >= 0.01;
   const data = /^\d{4}-\d{2}-\d{2}$/.test(r.data) ? r.data : new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
   const acc = contas.some((c) => c.id === r.conta) ? r.conta : "";
+  // o mesmo movimento pode chegar duas vezes, por apps diferentes (o app do banco e o e-mail do banco no Gmail):
+  // mesmo valor e lado, de outro app, nos últimos 30 minutos = repetido (fica guardado sem movimento e sem aviso)
+  let dup = false;
+  if (mov) {
+    const m30 = new Date(Date.now() - 30 * 60e3).toISOString();
+    const ja: { app: string }[] = (await db(`banco_avisos?select=app&dono=eq.${q(t.dono)}&mov=eq.true&valor=eq.${valor}&saida=eq.${!!r.saida}&em=gte.${q(m30)}`)) || [];
+    dup = ja.some((x) => (x.app || "").toLowerCase() !== app.toLowerCase());
+  }
+  if (dup) {
+    await db("banco_avisos", { method: "POST", body: JSON.stringify([{ ...base, mov: false, tipo: "repetido", saida: !!r.saida, valor, loja: String(r.loja || "").slice(0, 80), data, acc }]) });
+    return json({ ok: true, repetido: true, valor });
+  }
   await db("banco_avisos", { method: "POST", body: JSON.stringify([{ ...base, mov, saida: !!r.saida, valor, loja: String(r.loja || "").slice(0, 80), descr: String(r.desc || "").slice(0, 60), tipo: r.tipo, data, acc }]) });
   // aviso do próprio app na hora (antes só o de hora em hora, que pula o que o celular já capturou: o aviso não chegava nunca).
   // Vai para o dono e para o membro que mandou; o outro membro recebe se for cartão ou banco marcado como dele (mesma regra da caixa)
