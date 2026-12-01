@@ -556,7 +556,7 @@ function fila(){
     const oc=[];for(const t of dados.txs||[]){const c=doc.contas[t.acc];if(!c||c.lado!==P.lado||!c.alvo||c.tipo==="CREDIT"||meu(t.acc)||doc.feito[t.id]||esp.has(t.id)||t.st==="PENDING")continue;
       const data=t.data,valor=Math.round(Math.abs(+t.valor||0)*100)/100;if(!data||data<doc.inicio||valor<0.01||ehRendT(t,c))continue;
       oc.push({t,c,saida:+t.valor<0,valor,data,alvo:c.alvo,oculto:true})}
-    const ehTr=x=>!x.pend&&!x.fat&&!x.fp&&x.c&&x.c.tipo!=="CREDIT"&&String(x.alvo||"").startsWith("conta:")&&(x.av?/^(pix|transferencia|ted|doc)$/.test(nrm(x.av.tipo))||/pix|transfer/.test(nrm(x.av.texto)):/pix|transfer|\bted\b/.test(nrm(`${x.t.desc} ${x.t.cat||""}`)));
+    /* (mesmo que o texto lembre fatura, ex.: "Mercado Pago" no Pix da MP Oseias: se há a entrada de mesmo valor em outra conta, é transferência) */const ehTr=x=>!x.pend&&x.c&&x.c.tipo!=="CREDIT"&&String(x.alvo||"").startsWith("conta:")&&(x.av?/^(pix|transferencia|ted|doc)$/.test(nrm(x.av.tipo))||/pix|transfer/.test(nrm(x.av.texto)):/pix|transfer|\bted\b/.test(nrm(`${x.t.desc} ${x.t.cat||""}`)));
     /* aviso do celular que a IA não soube ligar a uma conta (ex.: "Pix de Oseias" no celular da Tainá): se a pessoa que mandou só tem UMA conta
        neste lado, é ela. Vale só para formar o par; a conta do aviso não é gravada */
     const doa=(a,c0)=>{const nb=Object.values(doc.contas).filter(c=>c.lado===P.lado&&c.tipo!=="CREDIT"&&String(c.alvo||"").startsWith("conta:"));
