@@ -397,6 +397,8 @@ const ck=()=>"financas-banco-"+(demo()?"demo":eu());
 /* de quem é cada conta do banco: pelo Item ID (conexão) que trouxe a conta */
 const itemDaConta=acc=>{const c=(dados&&dados.contas||[]).find(c=>c.id===acc);return c?c.item:""};
 /* quem entrou como membro (a Tainá) vê na caixa os bancos marcados como dela e TODAS as compras de cartão (pedido dele, 30/11/2026: ela precisa reconhecer de onde veio a compra); só as contas do dono ficam de fora */
+/* Aviso sem conta aparece nos dois lados; Ignorar num lado grava so:"p"|"e" e só some desse lado (01/12/2026) */
+const oculto=id=>{const f=doc.feito[id];return !!f&&(!f.so||f.so===P.lado)};
 const meu=acc=>!membro()||((doc&&doc.itemDe)||{})[itemDaConta(acc)]===eu()||((doc&&doc.contas[acc])||{}).tipo==="CREDIT";
 const meusItens=()=>membro()?doc.itens.filter(i=>(doc.itemDe||{})[i]===eu()):doc.itens;
 /* banco sem movimento novo há mais de 2 dias (o Meu Pluggy às vezes demora a buscar; o botão "Atualizar" do site dele resolve).
@@ -531,7 +533,7 @@ function fila(){
     out.push({t,c,saida,valor,data,alvo:c.alvo,fat:saida&&!cred&&(!!fp||ehFatura(t)),fp,pend})}
   /* avisos do celular: se o Pluggy já trouxe o mesmo movimento (mesma conta, valor e lado, até 3 dias), vale o do Pluggy */
   const doBanco=new Set();
-  for(const a of avisos){if(!a.mov)continue;const t=avTx(a);if(doc.feito[t.id])continue;const valor=Math.round(Math.abs(+a.valor||0)*100)/100;if(valor<0.01||t.data<doc.inicio)continue;
+  for(const a of avisos){if(!a.mov)continue;const t=avTx(a);if(oculto(t.id))continue;const valor=Math.round(Math.abs(+a.valor||0)*100)/100;if(valor<0.01||t.data<doc.inicio)continue;
     /* aparece no lado da conta gravada; sem conta (a IA não soube qual, ex.: Itaú tem dois cartões), nos dois lados: para quem mandou,
        para o dono (vê tudo) e, se é compra no cartão, também para o membro (a regra da caixa: ela vê todas as compras de cartão; 01/12/2026) */
     const c0=a.acc?doc.contas[a.acc]:null;if(a.acc){if(!c0||c0.lado!==P.lado||!c0.alvo||!meu(a.acc))continue}else if(!(demo()||a.user_id===eu()||!membro()||(a.saida&&a.tipo==="cartao")))continue;
@@ -685,7 +687,7 @@ async function lancar(ids){
 /* ele confirmou de qual fatura é o pagamento: fica ligado, e as compras dessa fatura ficam pagas */
 async function essaFatura(id){const x=fila().out.find(y=>y.t.id===id);if(!x||!x.fp)return;
   try{await muda(b=>{if(!b.feito[id])b.feito[id]={s:"d",t:x.fp.id,d:hoje()}});await avisaLigados();aviso(`Fatura ${x.fp.card} marcada como paga`)}catch(e){aviso(e.message)}desenha()}
-async function ignorar(ids){const pd=new Set((dados&&dados.txs||[]).filter(t=>t.st==="PENDING").map(t=>t.id));try{await muda(b=>{for(const id of ids)b.feito[id]={s:"i",d:hoje(),...(pd.has(id)?{p:1}:{})}})}catch(e){aviso(e.message)}desenha()}
+async function ignorar(ids){const pd=new Set((dados&&dados.txs||[]).filter(t=>t.st==="PENDING").map(t=>t.id)),sc=new Set(avisos.filter(a=>!a.acc).map(a=>"av:"+a.id));try{await muda(b=>{for(const id of ids)b.feito[id]={s:"i",d:hoje(),...(pd.has(id)?{p:1}:{}),...(sc.has(id)?{so:P.lado}:{})}})}catch(e){aviso(e.message)}desenha()}
 function aviso(s){try{toast(s,false)}catch(e){}}
 
 /* ---------- avisos no celular (Web Push) ---------- */
@@ -770,10 +772,10 @@ function desenha(){if(!el||el.hidden||!doc){conta();return}
         h+=`<div class="bk-it" data-it="${esc(x.t.id)}"><div><b style="font-weight:600">${br(x.data)}</b> · ${esc(limpa(x.t.desc))}<span class="bk-b ${x.saida?"out":"in"}">${x.saida?"saída":"entrada"}</span>${x.fp?`<span class="bk-b pend">parece a fatura ${esc(x.fp.card)} de ${br(x.fp.due)}</span>`:x.fat?`<span class="bk-b pend">parece pagamento de fatura</span>`:""}${x.pend?`<span class="bk-b pend">pendente no banco</span>`:""}${x.av?`<span class="bk-b in">aviso do celular</span>`:""}${x.t.parc>1?`<span class="bk-b pend">parcelado ${x.t.nparc?x.t.nparc+"/":""}${x.t.parc}x</span>`:""}
           <small>${x.alvo?esc(P.nomeAlvo(x.alvo))+" · ":""}${x.av?esc(x.av.app||"celular"):nomeConta(x.c)}${x.t.cat?" · banco diz: "+esc(x.t.cat):""}${x.fp?` · no app essa fatura tem ${brl(x.fp.valor)}`:""}</small>${x.av?`<small class="bk-avt">“${esc(String(x.av.texto||"").replace(/\s+/g," ").slice(0,160))}”</small>`:""}</div><div class="bk-v">${brl(x.valor)}</div>
           ${x.av?`<div class="bk-f"><select data-avacc="${esc(x.av.id)}" aria-label="De qual conta é">${opts(avContas(x.av),avEsc[x.av.id]||x.av.acc||"",x.av.acc?"":"De qual conta é? Escolha")}</select>${x.mover?`<button class="pri" data-avmv="${esc(x.av.id)}">Mandar para ${x.mover==="e"?"a Empresa":"o Pessoal"}</button>`:""}</div>`:""}
-          <div class="bk-f"><input data-desc value="${esc(s.desc)}" aria-label="Descrição" maxlength="60"><select data-cat aria-label="Categoria">${opts(P.cats(x.saida,x),s.cat,"Escolha a categoria")}</select>${x.fp?`<button class="pri" data-fp="${esc(x.t.id)}">É essa fatura (marcar paga)</button>`:""}<button class="${x.fp||x.mover?"":"pri"}" data-ok="${esc(x.t.id)}"${x.alvo?"":" disabled"}>Lançar</button><button data-ign="${esc(x.t.id)}">Ignorar</button></div></div>`}}}
+          <div class="bk-f"><input data-desc value="${esc(s.desc)}" aria-label="Descrição" maxlength="60"><select data-cat aria-label="Categoria">${opts(P.cats(x.saida,x),s.cat,"Escolha a categoria")}</select>${x.fp?`<button class="pri" data-fp="${esc(x.t.id)}">É essa fatura (marcar paga)</button>`:""}<button class="${x.fp||x.mover?"":"pri"}" data-ok="${esc(x.t.id)}"${x.alvo?"":" disabled"}>Lançar</button><button data-ign="${esc(x.t.id)}">${x.av&&!x.av.acc?"Ignorar aqui":"Ignorar"}</button></div></div>`}}}
   if(aba==="fila")h+=htmlConf();/* conferência com o banco fica abaixo dos lançamentos para confirmar (pedido dele, 30/11/2026) */
-  else if(aba==="feitos"){const tx=Object.fromEntries([...(dados&&dados.txs||[]),...avisos.filter(a=>a.acc).map(avTx)].map(t=>[t.id,t]));
-    const L=Object.entries(doc.feito).filter(([id])=>tx[id]&&doc.contas[tx[id].acc]&&doc.contas[tx[id].acc].lado===P.lado&&meu(tx[id].acc)).sort((a,b)=>(tx[b[0]].data||"").localeCompare(tx[a[0]].data||"")).slice(0,80);
+  else if(aba==="feitos"){const tx=Object.fromEntries([...(dados&&dados.txs||[]),...avisos.map(avTx)].map(t=>[t.id,t]));
+    const L=Object.entries(doc.feito).filter(([id,f])=>tx[id]&&(f.so?f.so===P.lado:doc.contas[tx[id].acc]&&doc.contas[tx[id].acc].lado===P.lado&&meu(tx[id].acc))).sort((a,b)=>(tx[b[0]].data||"").localeCompare(tx[a[0]].data||"")).slice(0,80);
     h+=L.length?`<p class="bk-m">O que veio do banco e o que aconteceu com cada um. “Voltar” devolve para a caixa (não apaga o lançamento do app).</p>`+L.map(([id,f])=>{const t=tx[id];const v=Math.abs(+t.valor||0);
       return `<div class="bk-c"><span>${br(t.compra||t.data)} · ${esc(limpa(t.desc))} · ${brl(v)}<span class="bk-b ${f.s==="i"?"pend":"ok"}">${f.s==="l"?"lançado":f.s==="d"?"já estava no app":f.s==="r"?"rendimento conferido":"ignorado"}</span></span><button data-desf="${esc(id)}">Voltar</button></div>`}).join(""):`<p class="bk-m">Nada por aqui ainda.</p>`}
   else{const cs=Object.entries(doc.contas);
