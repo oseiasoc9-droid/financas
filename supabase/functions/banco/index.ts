@@ -284,6 +284,22 @@ async function cron() {
       if (!L.length) continue;
       const nomeDe = (x: { item: string }) => { const m = M.find((m) => m.membro === itemDe[x.item]); return eu && m && m.nome ? m.nome + " · " : ""; };
       const linha = (x: (typeof L)[0]) => `${nomeDe(x)}${String(x.c.alvo || "").replace(/^\w+:/, "") || limpa(x.c.nome)}: ${limpa(x.t.loja || x.t.desc)} ${x.saida ? "" : "+"}${brl(x.valor)}`;
+      // transferência entre contas (ponta de saída + ponta de entrada, mesmo valor, até 1 dia, contas diferentes do mesmo lado): um aviso só
+      const trs: { de: typeof L[0]; para: typeof L[0] }[] = [];
+      const pix = (x: typeof L[0]) => x.c.tipo !== "CREDIT" && /pix|transfer|\bted\b/.test(nrm(`${x.t.desc} ${(x.t as Record<string, unknown>).cat || ""}`));
+      for (const a of novos.filter((x) => x.saida && pix(x))) { // o par se forma com tudo o que é novo; vale para quem enxerga ao menos uma ponta
+        const bs = novos.filter((x) => !x.saida && pix(x) && x.t.acc !== a.t.acc && x.c.lado === a.c.lado && Math.abs(x.valor - a.valor) < 0.011 && Math.abs(Date.parse(x.t.data + "T12:00") - Date.parse(a.t.data + "T12:00")) <= 864e5);
+        if (bs.length === 1 && novos.filter((x) => x.saida && pix(x) && x.t.acc !== bs[0].t.acc && Math.abs(x.valor - bs[0].valor) < 0.011).length === 1 && (L.includes(a) || L.includes(bs[0]))) trs.push({ de: a, para: bs[0] });
+      }
+      if (trs.length) {
+        const usados = new Set(trs.flatMap((x) => [x.de.t.id, x.para.t.id]));
+        const resto = L.filter((x) => !usados.has(x.t.id));
+        const nome = (x: typeof L[0]) => String(x.c.alvo || "").replace(/^\w+:/, "") || limpa(x.c.nome);
+        const corpoT = [...trs.map((p) => `Transferência entre contas: ${nome(p.de)} → ${nome(p.para)} ${brl(p.de.valor)}`), ...resto.slice(0, 3).map(linha)].join("\n") + "\nToque para confirmar no app.";
+        const n = trs.length + resto.length;
+        if (await avisa(s, { title: n === 1 ? "Transferência entre contas" : `${n} movimentos novos do banco`, body: corpoT, url: `./${[...usados].length && L.every((x) => x.c.lado === "e") ? "empresa.html" : "index.html"}?bancos=1`, tag: "banco-avisos", n })) enviados++;
+        continue;
+      }
       const gastos = L.every((x) => x.saida);
       const titulo = L.length === 1 ? (gastos ? "Gasto novo do banco" : "Movimento novo do banco") : `${L.length} ${gastos ? "gastos novos" : "movimentos novos"} do banco`;
       const corpo = L.slice(0, 4).map(linha).join("\n") + (L.length > 4 ? `\n+ ${L.length - 4} outros` : "") + "\nToque para confirmar no app.";
@@ -409,7 +425,17 @@ async function receberAviso(req: Request, tok: string) {
     const S: Insc[] = (await db(`push_inscricoes?select=endpoint,user_id,dono,p256dh,auth&dono=eq.${q(t.dono)}`)) || [];
     const quer = (u: string) => u === t.dono || u === t.user_id || cred || (!!c?.item && de[c.item] === u);
     const onde = c ? String(c.alvo || "").replace(/^\w+:/, "") : app || "banco";
-    const msg = { title: r.saida ? "Gasto novo para confirmar" : "Movimento novo para confirmar", body: `${onde}: ${limpa(r.loja || r.desc)} ${r.saida ? "" : "+"}${brl(valor)}\nToque para confirmar no app.`, url: `./${c?.lado === "e" ? "empresa.html" : "index.html"}?bancos=1`, tag: "banco-avisos", n: 1 };
+    let msg = { title: r.saida ? "Gasto novo para confirmar" : "Movimento novo para confirmar", body: `${onde}: ${limpa(r.loja || r.desc)} ${r.saida ? "" : "+"}${brl(valor)}\nToque para confirmar no app.`, url: `./${c?.lado === "e" ? "empresa.html" : "index.html"}?bancos=1`, tag: "banco-avisos", n: 1 };
+    // Pix/transferência entre duas contas do mesmo lado (ex.: MP Tainá → MP Oseias): a ponta que chegou primeiro já avisou; a segunda troca
+    // o aviso (mesma tag) por um só, "Transferência entre contas". Casa pelo valor, pelo tempo (15 min) e pelas contas, nunca pelo nome.
+    if (c && !cred && c.lado !== "x" && /^(pix|transferencia|ted|doc)$/.test(nrm(r.tipo))) {
+      const antes: { acc: string; tipo: string }[] = (await db(`banco_avisos?select=acc,tipo&dono=eq.${q(t.dono)}&mov=eq.true&valor=eq.${valor}&saida=eq.${!r.saida}&em=gte.${q(new Date(Date.now() - 15 * 60e3).toISOString())}&em=lt.${q(new Date(Date.now() - 1000).toISOString())}`)) || [];
+      const o = antes.filter((x) => x.acc && x.acc !== acc && cs[x.acc] && cs[x.acc].lado === c.lado && cs[x.acc].tipo !== "CREDIT" && /^(pix|transferencia|ted|doc)$/.test(nrm(x.tipo)));
+      if (o.length === 1) {
+        const de = String((r.saida ? c : cs[o[0].acc]).alvo || "").replace(/^\w+:/, ""), para = String((r.saida ? cs[o[0].acc] : c).alvo || "").replace(/^\w+:/, "");
+        msg = { ...msg, title: "Transferência entre contas", body: `${de} → ${para} ${brl(valor)}\nNão é gasto nem receita. Toque para confirmar no app.` };
+      }
+    }
     for (const s of S) if (quer(s.user_id)) await avisa(s, msg);
   } catch (e) { console.error("aviso push", (e as Error).message); }
   return json({ ok: true, mov, valor, loja: r.loja, conta: acc ? "ok" : "?" });
