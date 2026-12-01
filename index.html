@@ -1410,15 +1410,21 @@ async function empMei(){let c=null;await empDoc("emp-cfg",b=>{c=b;return undefin
   if(!ct)throw new Error("O MEI da Tainá não tem conta cadastrada na Empresa.");return {id:mei.id,nome:mei.nome||"MEI Tainá",conta:ct}}
 const kAnt=(k,n)=>{const [y,m]=k.split("-").map(Number),d=new Date(y,m-1+n,1);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}`};
 async function empAporte({id,valor,data,obs}){const m=await empMei(),k=data.slice(0,7);
-  /* 1) a despesa do DAS: procura a pendente do MEI (mês do pagamento, anterior ou seguinte); sem ela, cria */
-  let achou=null;for(const kk of [k,kAnt(k,-1),kAnt(k,1)]){await empMes(kk,L=>{const d=L.filter(t=>t.k==="desp"&&t.cnpj===m.id&&t.cat==="DAS (pagamento)"&&(t.ap===id||t.pago===false)).sort((a,b)=>Math.abs(new Date(a.data)-new Date(data))-Math.abs(new Date(b.data)-new Date(data)))[0];if(!d||achou)return false;
-      achou=kk;return L.map(t=>t===d?{...t,pago:true,ap:id,apAntes:t.ap===id?t.apAntes:{valor:t.valor},valor:r2(valor)}:t)});if(achou)break}
-  if(!achou)await empMes(k,L=>[...L.filter(t=>t.id!=="ap-d-"+id),{id:"ap-d-"+id,k:"desp",desc:"DAS MEI Tainá",cat:"DAS (pagamento)",valor:r2(valor),cnpj:m.id,pag:"conta:"+m.conta,intl:false,pago:true,data,ap:id,apNovo:true,obs:"Lançado pelo aporte"}]);
-  /* 2) a entrada do aporte na conta do MEI */
-  await empMes(k,L=>[...L.filter(t=>t.id!=="ap-"+id),{id:"ap-"+id,k:"rec",aporte:true,desc:"Aporte do sócio · DAS MEI",conta:m.conta,valor:r2(valor),cnpj:m.id,data,obs:obs||"Pago com dinheiro pessoal"}])}
+  /* 1) qual DAS está sendo pago: entre as despesas "DAS (pagamento)" pendentes do MEI (de 12 meses antes a 1 depois do pagamento) vale a de valor mais
+     parecido com o do boleto; empate, a mais antiga. Sem nenhuma pendente, cria a despesa. A conta da despesa é a conta que recebe o aporte (zera o caixa). */
+  const ks=await sb.from("docs").select("key").eq("user_id",user.id).like("key","emp-m-%");if(ks.error)throw ks.error;
+  const cand=[];for(const r of ks.data||[]){const kk=r.key.slice(6);if(kk<kAnt(k,-12)||kk>kAnt(k,1))continue;await empMes(kk,L=>{for(const t of L)if(t.k==="desp"&&t.cnpj===m.id&&t.cat==="DAS (pagamento)"&&(t.ap===id||t.pago===false))cand.push({kk,t});return false})}
+  cand.sort((x,y)=>(x.t.ap===id?-1:0)-(y.t.ap===id?-1:0)||Math.abs((+x.t.valor||0)-valor)-Math.abs((+y.t.valor||0)-valor)||x.t.data.localeCompare(y.t.data));
+  const c=cand[0];let conta=m.conta,quando="";
+  if(c){const cp=/^conta:/.test(c.t.pag||"")?c.t.pag.slice(6):"";if(cp)conta=cp;quando=c.t.data;
+    await empMes(c.kk,L=>L.map(t=>t.id===c.t.id?{...t,pago:true,ap:id,apAntes:t.ap===id?t.apAntes:{valor:t.valor},valor:r2(valor)}:t))}
+  else await empMes(k,L=>[...L.filter(t=>t.id!=="ap-d-"+id),{id:"ap-d-"+id,k:"desp",desc:"DAS MEI Tainá",cat:"DAS (pagamento)",valor:r2(valor),cnpj:m.id,pag:"conta:"+m.conta,intl:false,pago:true,data,ap:id,apNovo:true,obs:"Lançado pelo aporte"}]);
+  /* 2) a entrada do aporte, na conta da despesa */
+  await empMes(k,L=>[...L.filter(t=>t.id!=="ap-"+id),{id:"ap-"+id,k:"rec",aporte:true,desc:"Aporte do sócio · DAS MEI",conta,valor:r2(valor),cnpj:m.id,data,obs:obs||"Pago com dinheiro pessoal"}]);
+  return quando}
 async function empAporteDesfaz(t){const id=t.id,k=t.data.slice(0,7);
   await empMes(k,L=>L.some(x=>x.id==="ap-"+id)?L.filter(x=>x.id!=="ap-"+id):false);
-  for(const kk of [k,kAnt(k,-1),kAnt(k,1)])await empMes(kk,L=>{const d=L.find(x=>x.ap===id);if(!d)return false;return d.apNovo?L.filter(x=>x!==d):L.map(x=>{if(x!==d)return x;const o={...x,pago:false,valor:x.apAntes?x.apAntes.valor:x.valor};delete o.ap;delete o.apAntes;return o})})}
+  for(let n=-12;n<=1;n++){const kk=kAnt(k,n);await empMes(kk,L=>{const d=L.find(x=>x.ap===id);if(!d)return false;return d.apNovo?L.filter(x=>x!==d):L.map(x=>{if(x!==d)return x;const o={...x,pago:false,valor:x.apAntes?x.apAntes.valor:x.valor};delete o.ap;delete o.apAntes;return o})})}}
 const bancoPessoal={lado:"p",sb:()=>sb,user:()=>user,
   transferencia:true,/* Pix entre contas do app vira uma transferência só (veja fila no bloco BANCO) */
   faturaDe,
@@ -1445,7 +1451,7 @@ const bancoPessoal={lado:"p",sb:()=>sb,user:()=>user,
   /* acertar: o saldo inicial muda pela diferença e fica marcado quando (ref); lançamento que chegar depois com data anterior não conta de novo */
   async acertar(nome,dif,data){const c=(cfg.contas||[]).find(c=>c.nome===nome);if(!c)throw new Error("Conta não encontrada");c.inicial=r2((+c.inicial||0)+dif);c.ref={d:data||todayS,ts:Date.now()};render();await saveCfg(true)},
   recentes:()=>all().filter(t=>t.desc&&t.cat&&t.tipo!=="t"&&!t.prev).sort((a,b)=>(b.ts||0)-(a.ts||0)).slice(0,60).map(t=>`${t.desc} → ${t.cat}`),
-  async lancar(L){const ids=[],apId=new Map(L.filter(x=>x.saida&&x.cat==="ap:mei"&&x.alvo.startsWith("conta:")).map(x=>[x,uid("t-")]));for(const [x,id] of apId)await empAporte({id,valor:Math.round(x.valor*100)/100,data:x.data,obs:x.obs});
+  async lancar(L){const ids=[],apId=new Map(L.filter(x=>x.saida&&x.cat==="ap:mei"&&x.alvo.startsWith("conta:")).map(x=>[x,uid("t-")]));for(const [x,id] of apId){const q=await empAporte({id,valor:Math.round(x.valor*100)/100,data:x.data,obs:x.obs});toast(q?`DAS de ${q.slice(8)}/${q.slice(5,7)} marcado como pago na Empresa`:"DAS lançado na Empresa",false)}
     const list=L.map(x=>{const id=apId.get(x)||uid("t-");ids.push(id);const card=x.alvo.startsWith("card:")?x.alvo.slice(5):"",conta=card?"":x.alvo.slice(6);
     const valor=Math.round(x.valor*100)/100;
     if(apId.has(x))return {id,tipo:"t",valor,desc:"Aporte no MEI Tainá",obs:x.obs,cat:"",classe:"",conta:"",cartao:"",parcela:"",status:"pago",data:x.data,de:conta,para:"MEI Tainá (aporte)",aporte:"mei",ts:Date.now()};
