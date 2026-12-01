@@ -573,8 +573,10 @@ function fila(){
     const ehTr=x=>!x.pend&&!x.fat&&!x.fp&&x.c&&x.c.tipo!=="CREDIT"&&String(x.alvo||"").startsWith("conta:")&&(x.av?/^(pix|transferencia|ted|doc)$/.test(nrm(x.av.tipo))||/pix|transfer/.test(nrm(x.av.texto)):/pix|transfer|\bted\b/.test(nrm(`${x.t.desc} ${x.t.cat||""}`)));
     /* aviso do celular que a IA não soube ligar a uma conta (ex.: "Pix de Oseias" no celular da Tainá): se a pessoa que mandou só tem UMA conta
        neste lado, é ela. Vale só para formar o par; a conta do aviso não é gravada */
-    const doa=a=>{const L=Object.values(doc.contas).filter(c=>c.lado===P.lado&&c.tipo!=="CREDIT"&&String(c.alvo||"").startsWith("conta:")&&(((doc.itemDe||{})[c.item])||P.user().id)===a.user_id);return L.length===1?L[0]:null};
-    const sem=out.filter(x=>x.av&&!x.alvo&&!x.mover&&!x.av.acc&&/^(pix|transferencia|ted|doc)$/.test(nrm(x.av.tipo))).map(x=>{const c=doa(x.av);return c?{...x,c,alvo:c.alvo,orig:x}:null}).filter(Boolean);
+    const doa=(a,c0)=>{const nb=Object.values(doc.contas).filter(c=>c.lado===P.lado&&c.tipo!=="CREDIT"&&String(c.alvo||"").startsWith("conta:"));
+      /* a IA escolheu o cartão do mesmo banco (Pix não é de cartão): vale a conta do mesmo banco (mesma conexão) */
+      const L=c0&&c0.item?nb.filter(c=>c.item===c0.item):nb.filter(c=>(((doc.itemDe||{})[c.item])||P.user().id)===a.user_id);return L.length===1?L[0]:null};
+    const sem=out.filter(x=>x.av&&!x.mover&&(!x.av.acc||(x.c&&x.c.tipo==="CREDIT"))&&/^(pix|transferencia|ted|doc)$/.test(nrm(x.av.tipo))).map(x=>{const c=doa(x.av,x.av.acc?x.c:null);return c?{...x,c,alvo:c.alvo,orig:x}:null}).filter(Boolean);
     const real=x=>x.orig||x;
     const todos=[...out.filter(ehTr),...sem.filter(ehTr),...oc.filter(x=>!ex.some(e=>!e.ate&&e.alvo===x.alvo&&!!e.saida===x.saida&&Math.abs(e.valor-x.valor)<0.011&&dif(e.data,x.data)<=3)).filter(ehTr)];
     const SA=todos.filter(x=>x.saida),EN=todos.filter(x=>!x.saida),casa=(a,b)=>a.alvo!==b.alvo&&Math.abs(a.valor-b.valor)<0.011&&dif(a.data,b.data)<=1;

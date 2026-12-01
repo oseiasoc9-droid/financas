@@ -405,11 +405,15 @@ async function receberAviso(req: Request, tok: string) {
   const valor = Math.round(Math.abs(+r.valor || 0) * 100) / 100, mov = !!r.mov && valor >= 0.01;
   const data = /^\d{4}-\d{2}-\d{2}$/.test(r.data) ? r.data : new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
   let acc = contas.some((c) => c.id === r.conta) ? r.conta : "";
-  // a IA não soube dizer a conta de um Pix/transferência (ex.: "Você recebeu um Pix" do Mercado Pago no celular da Tainá): se a pessoa tem só UMA conta
-  // (não cartão) neste celular, é ela (01/12/2026: sem isso a transferência entre as contas não casava)
-  if (!acc && /^(pix|transferencia|ted|doc)$/.test(nrm(r.tipo))) {
-    const nb = lista.filter(({ c }) => c.tipo !== "CREDIT");
-    if (nb.length === 1) acc = nb[0].id;
+  // Pix/transferência nunca é de cartão de crédito, e a IA às vezes não diz a conta (ou escolhe o cartão do mesmo banco, ex.: "Mercado Pago"):
+  // 1) se escolheu um cartão, vale a conta (não cartão) do mesmo banco (mesma conexão); 2) se não disse, vale a única conta com conexão
+  // (não cartão) deste celular. Sem isso a transferência entre as contas não casava (testes de 01/12/2026)
+  if (/^(pix|transferencia|ted|doc)$/.test(nrm(r.tipo)) && (!acc || cs[acc]?.tipo === "CREDIT")) {
+    const cartao = acc ? cs[acc] : undefined;
+    acc = "";
+    const nb = lista.filter(({ c }) => c.tipo !== "CREDIT" && c.item);
+    const mesmo = cartao?.item ? nb.filter(({ c }) => c.item === cartao.item) : [];
+    if (mesmo.length === 1) acc = mesmo[0].id; else if (nb.length === 1) acc = nb[0].id;
   }
   // o mesmo movimento pode chegar duas vezes, por apps diferentes (o app do banco e o e-mail do banco no Gmail):
   // mesmo valor e lado, de outro app, nos últimos 30 minutos = repetido (fica guardado sem movimento e sem aviso)
