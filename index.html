@@ -570,6 +570,12 @@ function fila(){
     const oc=[];for(const t of dados.txs||[]){const c=doc.contas[t.acc];if(!c||c.lado!==P.lado||!c.alvo||c.tipo==="CREDIT"||meu(t.acc)||doc.feito[t.id]||esp.has(t.id)||t.st==="PENDING")continue;
       const data=t.data,valor=Math.round(Math.abs(+t.valor||0)*100)/100;if(!data||data<doc.inicio||valor<0.01||ehRendT(t,c))continue;
       oc.push({t,c,saida:+t.valor<0,valor,data,alvo:c.alvo,oculto:true})}
+    /* aviso do celular da OUTRA pessoa (ex.: no login da Tainá, o "Pix de Tainá" que entrou na conta do Oseias): também entra só para formar o par.
+       Sem isso o login dela via a saída sozinha, ela ignorava, e a entrada ficava sobrando no 🏦 do Oseias (01/12/2026, Pix de R$ 1,50) */
+    for(const a of avisos){if(!a.mov||!a.acc||meu(a.acc))continue;const c=doc.contas[a.acc];if(!c||c.lado!==P.lado||!c.alvo||c.tipo==="CREDIT")continue;
+      const t=avTx(a);if(doc.feito[t.id])continue;const valor=Math.round(Math.abs(+a.valor||0)*100)/100,saida=!!a.saida;if(valor<0.01||t.data<doc.inicio)continue;
+      if((dados.txs||[]).some(o=>{const od=o.compra||o.data;return o.acc===a.acc&&Math.abs(Math.abs(+o.valor||0)-valor)<0.011&&(+o.valor<0)===saida&&od>=somaD(t.data,-1)&&od<=somaD(t.data,3)&&!ehRendT(o,c)}))continue;
+      oc.push({t,c,saida,valor,data:t.data,alvo:c.alvo,oculto:true,av:a})}
     /* (mesmo que o texto lembre fatura, ex.: "Mercado Pago" no Pix da MP Oseias: se há a entrada de mesmo valor em outra conta, é transferência) */const ehTr=x=>!x.pend&&x.c&&x.c.tipo!=="CREDIT"&&String(x.alvo||"").startsWith("conta:")&&(x.av?/^(pix|transferencia|ted|doc)$/.test(nrm(x.av.tipo))||/pix|transfer/.test(nrm(x.av.texto)):/pix|transfer|\bted\b/.test(nrm(`${x.t.desc} ${x.t.cat||""}`)));
     /* aviso do celular que a IA não soube ligar a uma conta (ex.: "Pix de Oseias" no celular da Tainá): se a pessoa que mandou só tem UMA conta
        neste lado, é ela. Vale só para formar o par; a conta do aviso não é gravada */
