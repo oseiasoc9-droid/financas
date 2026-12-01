@@ -392,7 +392,7 @@ async function receberAviso(req: Request, tok: string) {
   // aviso do próprio app na hora (antes só o de hora em hora, que pula o que o celular já capturou: o aviso não chegava nunca).
   // Vai para o dono e para o membro que mandou; o outro membro recebe se for cartão ou banco marcado como dele (mesma regra da caixa)
   if (mov) try {
-    const c = acc ? cs[acc] : undefined, cred = c?.tipo === "CREDIT";
+    const c = acc ? cs[acc] : undefined, cred = c ? c.tipo === "CREDIT" : !!r.saida && r.tipo === "cartao"; // sem conta: compra no cartão vale como cartão
     const S: Insc[] = (await db(`push_inscricoes?select=endpoint,user_id,dono,p256dh,auth&dono=eq.${q(t.dono)}`)) || [];
     const quer = (u: string) => u === t.dono || u === t.user_id || cred || (!!c?.item && de[c.item] === u);
     const onde = c ? String(c.alvo || "").replace(/^\w+:/, "") : app || "banco";
