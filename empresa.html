@@ -531,7 +531,7 @@ function fila(){
     out.push({t,c,saida,valor,data,alvo:c.alvo,fat:saida&&!cred&&(!!fp||ehFatura(t)),fp,pend})}
   /* avisos do celular: se o Pluggy já trouxe o mesmo movimento (mesma conta, valor e lado, até 3 dias), vale o do Pluggy */
   const doBanco=new Set();
-  for(const a of avisos){if(!a.mov)continue;const t=avTx(a);if(doc.feito[t.id])continue;const valor=Math.round(Math.abs(+a.valor||0)*100)/100;if(valor<0.01||t.data<doc.inicio)continue;
+  for(const a of avisos){if(!a.mov)continue;const t=avTx(a);const fv=doc.feito[t.id];if(fv&&(!fv.l||fv.l.includes(P.lado)))continue;/* fv.l: ignorado só neste lado (aviso sem conta aparece nos dois; ignorar na Empresa não pode sumir com ele do Pessoal) */const valor=Math.round(Math.abs(+a.valor||0)*100)/100;if(valor<0.01||t.data<doc.inicio)continue;
     /* aparece no lado da conta gravada; sem conta (a IA não soube qual, ex.: Itaú tem dois cartões), nos dois lados: para quem mandou,
        para o dono (vê tudo) e, se é compra no cartão, também para o membro (a regra da caixa: ela vê todas as compras de cartão; 01/12/2026) */
     const c0=a.acc?doc.contas[a.acc]:null;if(a.acc){if(!c0||c0.lado!==P.lado||!c0.alvo||!meu(a.acc))continue}else if(!(demo()||a.user_id===eu()||!membro()||(a.saida&&a.tipo==="cartao")))continue;
@@ -691,7 +691,7 @@ async function lancar(ids){
 /* ele confirmou de qual fatura é o pagamento: fica ligado, e as compras dessa fatura ficam pagas */
 async function essaFatura(id){const x=fila().out.find(y=>y.t.id===id);if(!x||!x.fp)return;
   try{await muda(b=>{if(!b.feito[id])b.feito[id]={s:"d",t:x.fp.id,d:hoje()}});await avisaLigados();aviso(`Fatura ${x.fp.card} marcada como paga`)}catch(e){aviso(e.message)}desenha()}
-async function ignorar(ids){const pd=new Set((dados&&dados.txs||[]).filter(t=>t.st==="PENDING").map(t=>t.id));try{await muda(b=>{for(const id of ids)b.feito[id]={s:"i",d:hoje(),...(pd.has(id)?{p:1}:{})}})}catch(e){aviso(e.message)}desenha()}
+async function ignorar(ids){const pd=new Set((dados&&dados.txs||[]).filter(t=>t.st==="PENDING").map(t=>t.id));const semConta=new Set(avisos.filter(a=>!a.acc).map(a=>"av:"+a.id));try{await muda(b=>{for(const id of ids){if(semConta.has(id)){const f=b.feito[id];if(f&&f.s==="i"&&!f.l)continue;b.feito[id]={s:"i",d:hoje(),l:((f&&f.l)||"").replace(P.lado,"")+P.lado};continue}b.feito[id]={s:"i",d:hoje(),...(pd.has(id)?{p:1}:{})}}})}catch(e){aviso(e.message)}desenha()}
 function aviso(s){try{toast(s,false)}catch(e){}}
 
 /* ---------- avisos no celular (Web Push) ---------- */
