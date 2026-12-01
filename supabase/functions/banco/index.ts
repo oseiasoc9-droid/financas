@@ -404,7 +404,13 @@ async function receberAviso(req: Request, tok: string) {
   }
   const valor = Math.round(Math.abs(+r.valor || 0) * 100) / 100, mov = !!r.mov && valor >= 0.01;
   const data = /^\d{4}-\d{2}-\d{2}$/.test(r.data) ? r.data : new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
-  const acc = contas.some((c) => c.id === r.conta) ? r.conta : "";
+  let acc = contas.some((c) => c.id === r.conta) ? r.conta : "";
+  // a IA não soube dizer a conta de um Pix/transferência (ex.: "Você recebeu um Pix" do Mercado Pago no celular da Tainá): se a pessoa tem só UMA conta
+  // (não cartão) neste celular, é ela (01/12/2026: sem isso a transferência entre as contas não casava)
+  if (!acc && /^(pix|transferencia|ted|doc)$/.test(nrm(r.tipo))) {
+    const nb = lista.filter(({ c }) => c.tipo !== "CREDIT");
+    if (nb.length === 1) acc = nb[0].id;
+  }
   // o mesmo movimento pode chegar duas vezes, por apps diferentes (o app do banco e o e-mail do banco no Gmail):
   // mesmo valor e lado, de outro app, nos últimos 30 minutos = repetido (fica guardado sem movimento e sem aviso)
   let dup = false;

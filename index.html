@@ -571,12 +571,17 @@ function fila(){
       const data=t.data,valor=Math.round(Math.abs(+t.valor||0)*100)/100;if(!data||data<doc.inicio||valor<0.01||ehRendT(t,c))continue;
       oc.push({t,c,saida:+t.valor<0,valor,data,alvo:c.alvo,oculto:true})}
     const ehTr=x=>!x.pend&&!x.fat&&!x.fp&&x.c&&x.c.tipo!=="CREDIT"&&String(x.alvo||"").startsWith("conta:")&&(x.av?/^(pix|transferencia|ted|doc)$/.test(nrm(x.av.tipo))||/pix|transfer/.test(nrm(x.av.texto)):/pix|transfer|\bted\b/.test(nrm(`${x.t.desc} ${x.t.cat||""}`)));
-    const todos=[...out.filter(ehTr),...oc.filter(x=>!ex.some(e=>!e.ate&&e.alvo===x.alvo&&!!e.saida===x.saida&&Math.abs(e.valor-x.valor)<0.011&&dif(e.data,x.data)<=3)).filter(ehTr)];
+    /* aviso do celular que a IA não soube ligar a uma conta (ex.: "Pix de Oseias" no celular da Tainá): se a pessoa que mandou só tem UMA conta
+       neste lado, é ela. Vale só para formar o par; a conta do aviso não é gravada */
+    const doa=a=>{const L=Object.values(doc.contas).filter(c=>c.lado===P.lado&&c.tipo!=="CREDIT"&&String(c.alvo||"").startsWith("conta:")&&(((doc.itemDe||{})[c.item])||P.user().id)===a.user_id);return L.length===1?L[0]:null};
+    const sem=out.filter(x=>x.av&&!x.alvo&&!x.mover&&!x.av.acc&&/^(pix|transferencia|ted|doc)$/.test(nrm(x.av.tipo))).map(x=>{const c=doa(x.av);return c?{...x,c,alvo:c.alvo,orig:x}:null}).filter(Boolean);
+    const real=x=>x.orig||x;
+    const todos=[...out.filter(ehTr),...sem.filter(ehTr),...oc.filter(x=>!ex.some(e=>!e.ate&&e.alvo===x.alvo&&!!e.saida===x.saida&&Math.abs(e.valor-x.valor)<0.011&&dif(e.data,x.data)<=3)).filter(ehTr)];
     const SA=todos.filter(x=>x.saida),EN=todos.filter(x=>!x.saida),casa=(a,b)=>a.alvo!==b.alvo&&Math.abs(a.valor-b.valor)<0.011&&dif(a.data,b.data)<=1;
     for(const a of SA){const bs=EN.filter(b=>casa(a,b));if(bs.length!==1)continue;const b=bs[0];if(SA.filter(o=>casa(o,b)).length!==1||(a.oculto&&b.oculto))continue;
-      const base=a.oculto?b:a,i=out.indexOf(base);if(i<0)continue;
-      out[i]={...base,saida:true,alvo:a.alvo,data:a.data,transf:{a,b,de:a.alvo.slice(6),para:b.alvo.slice(6),ids:[a.t.id,b.t.id]}};
-      if(!b.oculto&&base===a){const j=out.indexOf(b);if(j>=0)out.splice(j,1)}}}
+      const base=a.oculto?b:a,i=out.indexOf(real(base));if(i<0)continue;
+      out[i]={...real(base),saida:true,alvo:a.alvo,data:a.data,transf:{a,b,de:a.alvo.slice(6),para:b.alvo.slice(6),ids:[a.t.id,b.t.id]}};
+      if(!b.oculto&&base===a){const j=out.indexOf(real(b));if(j>=0)out.splice(j,1)}}}
   out.sort((a,b)=>b.data.localeCompare(a.data));return {out,dup,rend}}
 /* ---------- conferência: saldo do app × saldo do banco ----------
    Para cada conta (não cartão) deste lado ligada a uma conta do app: o banco informa o saldo; o app calcula o dele até o dia do último
