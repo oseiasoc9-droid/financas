@@ -1389,42 +1389,6 @@ function faturaDe(x,usados){const d=semAcento(x.txt);let cs=null;
 /* quem paga o pró-labore: Pix vindo da empresa */
 const PROLAB_DE=/infopro/;
 const ehRend=x=>!x.saida&&String(x.alvo||"").startsWith("conta:")&&/rendiment|interest|dividend|juros/.test(semAcento(`${x.t.desc} ${x.t.cat||""}`));
-/* ---------- Aporte no MEI Tainá (desde 01/12/2026) ----------
-   O MEI da Tainá não tem conta PJ: o DAS é pago com dinheiro pessoal (conta do Oseias ou da Tainá). Aqui isso é um APORTE do sócio:
-   no Pessoal vira uma transferência para fora (tira da conta, não é gasto do orçamento, tipo "t" com aporte:"<id do CNPJ>");
-   na Empresa o app grava, no documento do mês (emp-m-AAAA-MM), a entrada "Aporte do sócio" (rec com aporte:true, não é receita nem lucro)
-   e marca como paga a despesa DAS do MEI (ou cria, se não existir), deixando o caixa do MEI zerado e o custo real no resultado.
-   Id da Empresa derivado do id daqui: repetir não duplica. */
-const sleepA=ms=>new Promise(r=>setTimeout(r,ms));
-async function empDoc(key,fn){if(!sb)throw new Error("Aporte precisa do app conectado ao Supabase.");
-  for(let i=0;i<8;i++){const q=await sb.from("docs").select("body,rev").eq("user_id",user.id).eq("key",key).maybeSingle();if(q.error)throw q.error;
-    const rev=q.data?+q.data.rev||0:0,body=q.data&&q.data.body?clone(q.data.body):null,nb=fn(body);if(nb===undefined)return body;const now=new Date().toISOString();let ok=false;
-    if(rev>0){const u=await sb.from("docs").update({body:nb,rev:rev+1,updated_at:now}).eq("user_id",user.id).eq("key",key).eq("rev",rev).select("key");if(u.error)throw u.error;ok=!!(u.data&&u.data.length)}
-    else{const n=await sb.from("docs").insert({user_id:user.id,key,body:nb,rev:1,updated_at:now});if(n.error){if(n.error.code!=="23505")throw n.error}else ok=true}
-    if(ok)return nb;await sleepA(150+Math.random()*300)}
-  throw new Error("Não consegui salvar na Empresa. Tente de novo.")}
-const empMes=(k,fn)=>empDoc("emp-m-"+k,b=>{const o=b&&Array.isArray(b.txs)?b:{kind:"emp-month",txs:[]};const r=fn(o.txs);return r===false?undefined:{...o,kind:"emp-month",txs:r||o.txs}});
-async function empMei(){let c=null;await empDoc("emp-cfg",b=>{c=b;return undefined});
-  const mei=((c&&c.cnpjs)||[]).find(x=>x.regime==="mei");if(!mei)throw new Error("Não achei o MEI da Tainá na Empresa (Configurar › Empresas).");
-  const fx=((c.fixas)||[]).find(f=>f.cnpj===mei.id&&f.cat==="DAS (pagamento)"),ct=fx&&/^conta:/.test(fx.pag||"")?fx.pag.slice(6):((c.contas||[]).find(x=>x.cnpj===mei.id)||{}).nome;
-  if(!ct)throw new Error("O MEI da Tainá não tem conta cadastrada na Empresa.");return {id:mei.id,nome:mei.nome||"MEI Tainá",conta:ct}}
-const kAnt=(k,n)=>{const [y,m]=k.split("-").map(Number),d=new Date(y,m-1+n,1);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}`};
-async function empAporte({id,valor,data,obs}){const m=await empMei(),k=data.slice(0,7);
-  /* 1) qual DAS está sendo pago: entre as despesas "DAS (pagamento)" pendentes do MEI (de 12 meses antes a 1 depois do pagamento) vale a de valor mais
-     parecido com o do boleto; empate, a mais antiga. Sem nenhuma pendente, cria a despesa. A conta da despesa é a conta que recebe o aporte (zera o caixa). */
-  const ks=await sb.from("docs").select("key").eq("user_id",user.id).like("key","emp-m-%");if(ks.error)throw ks.error;
-  const cand=[];for(const r of ks.data||[]){const kk=r.key.slice(6);if(kk<kAnt(k,-12)||kk>kAnt(k,1))continue;await empMes(kk,L=>{for(const t of L)if(t.k==="desp"&&t.cnpj===m.id&&t.cat==="DAS (pagamento)"&&(t.ap===id||t.pago===false))cand.push({kk,t});return false})}
-  cand.sort((x,y)=>(x.t.ap===id?-1:0)-(y.t.ap===id?-1:0)||Math.abs((+x.t.valor||0)-valor)-Math.abs((+y.t.valor||0)-valor)||x.t.data.localeCompare(y.t.data));
-  const c=cand[0];let conta=m.conta,quando="";
-  if(c){const cp=/^conta:/.test(c.t.pag||"")?c.t.pag.slice(6):"";if(cp)conta=cp;quando=c.t.data;
-    await empMes(c.kk,L=>L.map(t=>t.id===c.t.id?{...t,pago:true,ap:id,apAntes:t.ap===id?t.apAntes:{valor:t.valor},valor:r2(valor)}:t))}
-  else await empMes(k,L=>[...L.filter(t=>t.id!=="ap-d-"+id),{id:"ap-d-"+id,k:"desp",desc:"DAS MEI Tainá",cat:"DAS (pagamento)",valor:r2(valor),cnpj:m.id,pag:"conta:"+m.conta,intl:false,pago:true,data,ap:id,apNovo:true,obs:"Lançado pelo aporte"}]);
-  /* 2) a entrada do aporte, na conta da despesa */
-  await empMes(k,L=>[...L.filter(t=>t.id!=="ap-"+id),{id:"ap-"+id,k:"rec",aporte:true,desc:"Aporte do sócio · DAS MEI",conta,valor:r2(valor),cnpj:m.id,data,obs:obs||"Pago com dinheiro pessoal"}]);
-  return quando}
-async function empAporteDesfaz(t){const id=t.id,k=t.data.slice(0,7);
-  await empMes(k,L=>L.some(x=>x.id==="ap-"+id)?L.filter(x=>x.id!=="ap-"+id):false);
-  for(let n=-12;n<=1;n++){const kk=kAnt(k,n);await empMes(kk,L=>{const d=L.find(x=>x.ap===id);if(!d)return false;return d.apNovo?L.filter(x=>x!==d):L.map(x=>{if(x!==d)return x;const o={...x,pago:false,valor:x.apAntes?x.apAntes.valor:x.valor};delete o.ap;delete o.apAntes;return o})})}}
 const bancoPessoal={lado:"p",sb:()=>sb,user:()=>user,
   transferencia:true,/* Pix entre contas do app vira uma transferência só (veja fila no bloco BANCO) */
   faturaDe,
@@ -1432,14 +1396,14 @@ const bancoPessoal={lado:"p",sb:()=>sb,user:()=>user,
   async ligou(L){const up=[];for(const x of L){if(!String(x.id).startsWith("fat:")||!x.alvo.startsWith("conta:"))continue;const i=x.id.lastIndexOf("|"),card=x.id.slice(4,i),due=x.id.slice(i+1);
       for(const t of all())if(t.tipo==="d"&&t.cartao===card&&t.data===due&&t.status==="pendente"&&!t.prev&&!up.some(u=>u.id===t.id))up.push({...t,status:"pago",conta:x.alvo.slice(6),pagoEm:x.data})}
     if(up.length){await saveTxs(up);toast(`${up.length} ${up.length>1?"compras do cartão marcadas":"compra do cartão marcada"} como paga${up.length>1?"s":""} pelo banco`,false)}},
-  existentes:()=>[...faturasBanco(),...all().filter(t=>!t.prev&&+t.valor).flatMap(t=>t.tipo==="t"?[{id:t.id,alvo:"conta:"+t.de,saida:true,valor:Math.abs(+t.valor),data:t.data},...(t.aporte?[]:[{id:t.id+"#",alvo:"conta:"+t.para,saida:false,valor:Math.abs(+t.valor),data:t.data}])]:[{id:t.id,alvo:t.cartao?"card:"+t.cartao:"conta:"+t.conta,saida:t.tipo==="d",valor:Math.abs(+t.valor),data:t.compra||t.data,...(t.cartao&&!t.compra?{ate:t.data}:{})}])],
+  existentes:()=>[...faturasBanco(),...all().filter(t=>!t.prev&&+t.valor).flatMap(t=>t.tipo==="t"?[{id:t.id,alvo:"conta:"+t.de,saida:true,valor:Math.abs(+t.valor),data:t.data},{id:t.id+"#",alvo:"conta:"+t.para,saida:false,valor:Math.abs(+t.valor),data:t.data}]:[{id:t.id,alvo:t.cartao?"card:"+t.cartao:"conta:"+t.conta,saida:t.tipo==="d",valor:Math.abs(+t.valor),data:t.compra||t.data,...(t.cartao&&!t.compra?{ate:t.data}:{})}])],
   alvos:cartao=>cartao?uniq(Object.keys(CARDS),all().map(t=>t.cartao)).map(c=>["card:"+c,"Cartão "+c]):(cfg.contas||[]).map(c=>c.nome).map(c=>["conta:"+c,"Conta "+c]),
   nomeAlvo:a=>(a.startsWith("card:")?"Cartão ":"Conta ")+a.slice(a.indexOf(":")+1),
   /* rendimento (o MP paga pelo dinheiro na conta e nas caixinhas): a lista é só para onde ele vai, cada conta e cada caixinha */
-  cats:(saida,x)=>x&&ehRend(x)?(cfg.contas||[]).map(c=>["rd:"+c.nome,c.nome]):[...cats(saida?"d":"r").map(c=>[c,c]),...caixinhas().map(c=>["tr:"+c.nome,(saida?"Guardar em ":"Resgatar de ")+c.nome]),...(saida&&x&&x.alvo.startsWith("conta:")?[["ap:mei","Aporte no MEI Tainá (paga o DAS)"]]:[])],
+  cats:(saida,x)=>x&&ehRend(x)?(cfg.contas||[]).map(c=>["rd:"+c.nome,c.nome]):[...cats(saida?"d":"r").map(c=>[c,c]),...caixinhas().map(c=>["tr:"+c.nome,(saida?"Guardar em ":"Resgatar de ")+c.nome])],
   /* guardar ou resgatar dinheiro de caixinha (ex.: MP "Dinheiro reservado IPVA" / "Dinheiro retirado IPVA") já vem com a caixinha escolhida,
      mas espera o toque em Lançar (desde 30/11/2026: lançar sozinho duplicou quando a fatura já tinha sido paga com o dinheiro da caixinha) */
-  padrao:x=>{if(ehRend(x))return "rd:"+x.alvo.slice(6);if(!x.alvo.startsWith("conta:"))return "";if(x.saida&&/\bdas\b|receita federal|simples nacional|\bmei\b/.test(semAcento(`${x.t.desc} ${x.t.raw||""} ${x.t.loja||""}`)))return "ap:mei";const c=caixinhaDoBanco(x.alvo.slice(6),x.t.desc);return c?"tr:"+c.nome:""},
+  padrao:x=>{if(ehRend(x))return "rd:"+x.alvo.slice(6);if(!x.alvo.startsWith("conta:"))return "";const c=caixinhaDoBanco(x.alvo.slice(6),x.t.desc);return c?"tr:"+c.nome:""},
   /* Pix que chega da empresa (ex.: MP "Pix recebido INFOPRO DIGITAL") é o pró-labore: entra sozinho como receita "Pró-labore" na conta que recebeu.
      Se já foi lançado à mão, o app liga com ele antes (mesma conta, mesmo valor, até 3 dias) e não duplica */
   auto:x=>x.alvo.startsWith("conta:")&&!x.saida&&PROLAB_DE.test(semAcento(`${x.t.desc} ${x.t.raw||""}`))?{desc:"Pró-labore",cat:"Pró-labore"}:null,
@@ -1451,10 +1415,8 @@ const bancoPessoal={lado:"p",sb:()=>sb,user:()=>user,
   /* acertar: o saldo inicial muda pela diferença e fica marcado quando (ref); lançamento que chegar depois com data anterior não conta de novo */
   async acertar(nome,dif,data){const c=(cfg.contas||[]).find(c=>c.nome===nome);if(!c)throw new Error("Conta não encontrada");c.inicial=r2((+c.inicial||0)+dif);c.ref={d:data||todayS,ts:Date.now()};render();await saveCfg(true)},
   recentes:()=>all().filter(t=>t.desc&&t.cat&&t.tipo!=="t"&&!t.prev).sort((a,b)=>(b.ts||0)-(a.ts||0)).slice(0,60).map(t=>`${t.desc} → ${t.cat}`),
-  async lancar(L){const ids=[],apId=new Map(L.filter(x=>x.saida&&x.cat==="ap:mei"&&x.alvo.startsWith("conta:")).map(x=>[x,uid("t-")]));for(const [x,id] of apId){const q=await empAporte({id,valor:Math.round(x.valor*100)/100,data:x.data,obs:x.obs});toast(q?`DAS de ${q.slice(8)}/${q.slice(5,7)} marcado como pago na Empresa`:"DAS lançado na Empresa",false)}
-    const list=L.map(x=>{const id=apId.get(x)||uid("t-");ids.push(id);const card=x.alvo.startsWith("card:")?x.alvo.slice(5):"",conta=card?"":x.alvo.slice(6);
+  async lancar(L){const ids=[],list=L.map(x=>{const id=uid("t-");ids.push(id);const card=x.alvo.startsWith("card:")?x.alvo.slice(5):"",conta=card?"":x.alvo.slice(6);
     const valor=Math.round(x.valor*100)/100;
-    if(apId.has(x))return {id,tipo:"t",valor,desc:"Aporte no MEI Tainá",obs:x.obs,cat:"",classe:"",conta:"",cartao:"",parcela:"",status:"pago",data:x.data,de:conta,para:"MEI Tainá (aporte)",aporte:"mei",ts:Date.now()};
     if(String(x.cat).startsWith("tr:")){const cx=x.cat.slice(3);return {id,tipo:"t",valor,desc:x.desc||"Transferência",obs:x.obs,cat:"",classe:"",conta:"",cartao:"",parcela:"",status:"pago",data:x.data,de:x.saida?conta:cx,para:x.saida?cx:conta,ts:Date.now()}}
     if(String(x.cat).startsWith("rd:"))return {id,tipo:"r",valor,desc:x.desc||"Rendimentos",obs:x.obs,cat:"Rendimentos",classe:"",conta:x.cat.slice(3),cartao:"",parcela:"",status:"pago",data:x.data,ts:Date.now()};
     if(!x.saida)return {id,tipo:"r",valor,desc:x.desc,obs:x.obs,cat:x.cat,classe:"",conta,cartao:"",parcela:"",status:"pago",data:x.data,ts:Date.now()};
@@ -1676,7 +1638,7 @@ function renderList(){
       html+=`<div class="dayh${hid?"":" open"}" data-day="${t.data}" role="button" tabindex="0" aria-expanded="${!hid}"><span><i class="chev">▸</i>${new Date(t.data+"T12:00").toLocaleDateString("pt-BR",{weekday:"long",day:"numeric",month:"long"})}<small class="dn">${dd.length} ${dd.length===1?"lançamento":"lançamentos"}</small></span><span>${brl.format(dd.reduce((s,x)=>s+val(x),0))}</span></div>`}
     if(hid)continue;
     if(t.tipo==="t"){
-      html+=`<div class="row st-tr${hid}${hid?"":" dop"}${!hid&&t.data===diaAnim?` lsabre" style="--n:${nA++}`:""}"><span class="ic" style="--ic:${catCor(t)}">${catIc(t)}</span><span class="t"><b>${esc(t.de)} → ${esc(t.para)}</b><small>${esc([t.aporte?"Aporte no MEI Tainá (não é gasto)":"Transferência",t.obs].filter(Boolean).join(" · "))}</small></span><span class="val">${brl.format(+t.valor||0)}</span><span class="acts"><button class="mini" data-edit="${esc(t.id)}" aria-label="Editar">✎</button><button class="mini" data-del="${esc(t.id)}" aria-label="Excluir">✕</button></span></div>`;continue}
+      html+=`<div class="row st-tr${hid}${hid?"":" dop"}${!hid&&t.data===diaAnim?` lsabre" style="--n:${nA++}`:""}"><span class="ic" style="--ic:${catCor(t)}">${catIc(t)}</span><span class="t"><b>${esc(t.de)} → ${esc(t.para)}</b><small>${esc(["Transferência",t.obs].filter(Boolean).join(" · "))}</small></span><span class="val">${brl.format(+t.valor||0)}</span><span class="acts"><button class="mini" data-edit="${esc(t.id)}" aria-label="Editar">✎</button><button class="mini" data-del="${esc(t.id)}" aria-label="Excluir">✕</button></span></div>`;continue}
     const v=val(t),meta=[t.obs,t.cat,t.classe,t.cartao?"CARDCHIP":t.conta,t.recId?"conta fixa":"",t.prev?`previsão · gasto ${brl.format(+t.gasto||0)} de ${brl.format(+t.plan||0)}`:"",t.semPrev?"não abate previsão":""].filter(Boolean).map(x=>x==="CARDCHIP"?cardChip(t.cartao)+esc(`${t.parcela?" "+t.parcela:""}${t.status==="pago"&&t.conta?" · pago com "+t.conta:""}`):esc(x)).join(" · ");
     html+=`<div class="row ${t.prev?"st-prev":(t.status==="pendente"?"st-pend":"st-ok")}${hid}${hid?"":" dop"}${!hid&&t.data===diaAnim?` lsabre" style="--n:${nA++}`:""}"><span class="ic" style="--ic:${catCor(t)}">${catIc(t)}</span><span class="t"><b>${esc(t.desc||t.cat)}</b><small>${meta}</small></span><span class="val ${v>=0?"in":"out"}">${v>=0?"+":"−"} ${brl.format(Math.abs(v))}</span><span class="acts"><button class="pill ${t.prev?"pv":(t.status==="pendente"?"no":"ok")}" data-st="${esc(t.id)}" title="Tocar para alternar entre pago e pendente">${t.prev?"Previsto":(t.status==="pendente"?"Pendente":(t.tipo==="r"?"Recebido":"Pago"))}</button><button class="mini" data-edit="${esc(t.id)}" aria-label="Editar">✎</button><button class="mini" data-del="${esc(t.id)}" aria-label="Excluir">✕</button></span></div>`;
   }
@@ -1785,7 +1747,6 @@ function syncForm(){
 }
 /* mostra "Abater da previsão" quando o lançamento cai numa previsão do mesmo mês */function updPrevBox(){const L=$("lprev");const dt=autoFat()&&$("fdt").value?faturaDue($("fcard").value,$("fdt").value):$("fdt").value;if(tipo!=="d"||!dt||(editing&&editing.prev)||$("frep").checked){L.style.display="none";return}const k=dt.slice(0,7),t={tipo:"d",desc:$("fd").value,obs:$("fo").value,cat:$("fcat").value};const x=prevOwner(t,k,null);if(!x){L.style.display="none";return}const own=editing&&!editing.semPrev&&editing.data.slice(0,7)===k&&prevHit(x.p,editing)?(+editing.valor||0):0,rest=r2((+x.f.valor||0)+(x.p.modo==="unica"?0:own));L.style.display="";$("fprevl").textContent=x.p.modo==="unica"?`Substitui a previsão “${x.p.nome}” de ${kName(k,{month:"long"})} (${brl.format(+x.f.plan||0)})`:`Abater da previsão “${x.p.nome}” de ${kName(k,{month:"long"})} · faltam ${brl.format(rest)}`}["fd","fo","fcat","fdt"].forEach(id=>{$(id).addEventListener("input",updPrevBox);$(id).addEventListener("change",updPrevBox)});function setTipo(t,cat){tipo=t;$("td").setAttribute("aria-pressed",t==="d");$("tr").setAttribute("aria-pressed",t==="r");fillSelect($("fcat"),cats(t),cat,"Escolha a categoria");syncForm();updPrevBox()}$("fcat").addEventListener("change",()=>{const c=CAT_CLS[$("fcat").value];if(tipo==="d"&&c){$("fcls").value=c;$("fcls").classList.remove("bad")}});
 function openForm(t,opt={}){
-  if(t&&t.aporte){toast("Aporte no MEI Tainá: para mudar, exclua e lance de novo.",false);return}
   if(t&&t.tipo==="t")return openTr(t);
   editing=t||null;formOpt=opt;document.querySelectorAll("#form .bad").forEach(x=>x.classList.remove("bad"));$("ftitle").textContent=t?"Editar lançamento":(opt.rep?"Nova conta fixa":"Novo lançamento");$("ferr").textContent="";
   $("frep").checked=!!opt.rep;$("fpn").value=1;$("fpm").value="total";
@@ -1863,8 +1824,7 @@ $("list").addEventListener("click",async e=>{
     await saveTxs([{...t,status:nw}]);toast(`“${t.desc||t.cat}” marcado como ${nw==="pago"?(t.tipo==="r"?"recebido":"pago"):"pendente"}`,true,async()=>{const c=findTx(t.id);if(c)await saveTxs([{...c,status:old}])})}
   else if(b.dataset.del){const t=findTx(b.dataset.del);if(!t)return;
     if(t.grupo){delCtx=t;const n=all().filter(x=>x.grupo===t.grupo).length;$("dtext").textContent=`“${t.desc||t.cat}” é a parcela ${t.parcela} de uma compra com ${n} parcelas lançadas.`;$("dov").classList.add("on")}
-    else{if(!await confirma({titulo:"Excluir lançamento?",texto:t.aporte?`Aporte no MEI Tainá · ${brl.format(Math.abs(+t.valor||0))}. Some também da Empresa, e a despesa do DAS volta a ficar pendente.`:`“${t.desc||t.cat||"Sem descrição"}” · ${brl.format(Math.abs(+t.valor||0))}`}))return;
-      if(t.aporte){try{await empAporteDesfaz(t)}catch(err){toast("Não consegui desfazer na Empresa: "+err.message,false);return}}await doDelete([t.id],"Lançamento excluído")}}
+    else{if(!await confirma({titulo:"Excluir lançamento?",texto:`“${t.desc||t.cat||"Sem descrição"}” · ${brl.format(Math.abs(+t.valor||0))}`}))return;await doDelete([t.id],"Lançamento excluído")}}
   else if(b.dataset.act==="new")openForm();
   else if(b.dataset.act==="imp")openImp();
 });
