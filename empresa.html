@@ -691,23 +691,27 @@ function aviso(s){try{toast(s,false)}catch(e){}}
 /* ---------- avisos no celular (Web Push) ---------- */
 const pushOk=()=>"serviceWorker" in navigator&&"PushManager" in window&&"Notification" in window;
 let avisoSt="?";/* "sim" | "nao" | "bloq" | "?" */
-async function inscricao(){try{const r=await navigator.serviceWorker.getRegistration();return r?await r.pushManager.getSubscription():null}catch(e){return null}}
+let avisoErro="";
+async function inscricao(){try{const r=await Promise.race([navigator.serviceWorker.ready,new Promise(ok=>setTimeout(()=>ok(null),4000))]);return r?await r.pushManager.getSubscription():null}catch(e){return null}}
 async function estadoAvisos(){if(!pushOk()||demo()){avisoSt="nao";return}if(Notification.permission==="denied"){avisoSt="bloq";return}
-  const s=await inscricao();avisoSt=s&&Notification.permission==="granted"?"sim":"nao"}
+  const s=await inscricao();avisoSt=s&&Notification.permission==="granted"?"sim":"nao";
+  /* o aparelho tem a inscrição mas o servidor perdeu (ou nunca gravou): grava de novo, sem o usuário precisar fazer nada */
+  if(avisoSt==="sim"&&P&&P.user&&P.user()){try{const j=s.toJSON(),r=await P.sb().from("push_inscricoes").upsert({endpoint:j.endpoint,user_id:eu(),dono:P.user().id,p256dh:j.keys.p256dh,auth:j.keys.auth,aparelho:navigator.userAgent.slice(0,160)},{onConflict:"endpoint"});if(r.error)avisoErro="Este aparelho está inscrito, mas o servidor não guardou: "+r.error.message}catch(e){}}}
 const b64b=s=>{const t=(s+"===".slice((s.length+3)%4)).replace(/-/g,"+").replace(/_/g,"/");return Uint8Array.from(atob(t),c=>c.charCodeAt(0))};
 async function ligaAvisos(){
   if(demo())return aviso("No modo demonstração os avisos não funcionam.");
   if(!pushOk())return aviso("Este navegador não recebe avisos. No iPhone, instale o app na tela de início primeiro.");
   try{const perm=await Notification.requestPermission();
     if(perm!=="granted"){avisoSt=perm==="denied"?"bloq":"nao";desenha();return aviso("Sem permissão para avisar. Libere as notificações deste site no navegador.")}
-    const reg=await navigator.serviceWorker.ready;
+    avisoErro="";const reg=await navigator.serviceWorker.ready;
     const k=await P.sb().functions.invoke("banco",{body:{acao:"chave"}});if(k.error||!k.data||!k.data.chave)throw new Error("A função “banco” do Supabase ainda não tem os avisos. Publique a versão nova.");
     let s=await reg.pushManager.getSubscription();
     if(s&&s.options&&s.options.applicationServerKey&&btoa(String.fromCharCode(...new Uint8Array(s.options.applicationServerKey)))!==btoa(String.fromCharCode(...b64b(k.data.chave)))){await s.unsubscribe();s=null}
     if(!s)s=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64b(k.data.chave)});
     const j=s.toJSON();const r=await P.sb().from("push_inscricoes").upsert({endpoint:j.endpoint,user_id:eu(),dono:P.user().id,p256dh:j.keys.p256dh,auth:j.keys.auth,aparelho:navigator.userAgent.slice(0,160)},{onConflict:"endpoint"});
     if(r.error)throw new Error(/relation|does not exist|schema cache/i.test(r.error.message)?"Falta criar as tabelas dos avisos no Supabase (arquivo avisos.sql).":r.error.message);
-    avisoSt="sim";aviso("Avisos ligados neste aparelho");desenha()}catch(e){aviso("Não consegui ligar os avisos: "+(e.message||e))}}
+    const v=await P.sb().from("push_inscricoes").select("endpoint").eq("endpoint",j.endpoint);if(v.error||!(v.data&&v.data.length))throw new Error("o servidor não guardou a inscrição"+(v.error?": "+v.error.message:""));
+    avisoSt="sim";aviso("Avisos ligados neste aparelho");desenha()}catch(e){avisoErro="Não consegui ligar os avisos: "+(e.name&&e.name!=="Error"?e.name+" · ":"")+(e.message||e);aviso(avisoErro);desenha()}}
 async function desligaAvisos(){try{const s=await inscricao();if(s){await P.sb().from("push_inscricoes").delete().eq("endpoint",s.endpoint);await s.unsubscribe()}avisoSt="nao";aviso("Avisos desligados neste aparelho")}catch(e){aviso(e.message)}desenha()}
 async function testaAvisos(){try{const r=await P.sb().functions.invoke("banco",{body:{acao:"testar"}});if(r.error)throw new Error("a função não respondeu");aviso(r.data&&r.data.ok?"Aviso de teste enviado. Deve chegar em alguns segundos.":"Nenhum aparelho seu inscrito. Toque em Ligar avisos.")}catch(e){aviso("Não consegui testar: "+(e.message||e))}}
 /* som próprio quando o aviso chega com o app aberto (com o app fechado, o celular usa o som de notificação dele) */
@@ -774,7 +778,7 @@ function desenha(){if(!el||el.hidden||!doc){conta();return}
       return `<div class="bk-c"><span>${br(t.compra||t.data)} · ${esc(limpa(t.desc))} · ${brl(v)}<span class="bk-b ${f.s==="i"?"pend":"ok"}">${f.s==="l"?"lançado":f.s==="d"?"já estava no app":f.s==="r"?"rendimento conferido":"ignorado"}</span></span><button data-desf="${esc(id)}">Voltar</button></div>`}).join(""):`<p class="bk-m">Nada por aqui ainda.</p>`}
   else{const cs=Object.entries(doc.contas);
     h+=`<div class="bk-sec">Avisos no celular</div><p class="bk-m">${avisoSt==="sim"?`<span class="bk-b ok" style="margin:0 6px 0 0">ligado</span>Este aparelho recebe um aviso quando o banco manda gasto novo (o app confere de hora em hora, das 7h às 22h; o banco atualiza uma vez por dia).`:avisoSt==="bloq"?`<span class="bk-b pend" style="margin:0 6px 0 0">bloqueado</span>As notificações deste site estão bloqueadas no navegador. Libere em Configurações › Notificações e volte aqui.`:pushOk()?"Receba um aviso neste aparelho quando o banco mandar gasto novo para confirmar.":"Este navegador não recebe avisos. No iPhone, instale o app na tela de início primeiro."}${membro()?" Você recebe só os avisos dos bancos marcados como seus.":""}</p>
-      <div class="bk-av">${avisoSt==="sim"?`<button data-avt>Mandar um teste</button><button data-avd>Desligar neste aparelho</button>`:pushOk()&&avisoSt!=="bloq"&&!demo()?`<button class="pri" data-avl>Ligar avisos</button>`:""}</div>`;
+      ${avisoErro?`<p class="bk-m" style="color:var(--bad,#e5484d)">${esc(avisoErro)}</p>`:""}<div class="bk-av">${avisoSt==="sim"?`<button data-avt>Mandar um teste</button><button data-avd>Desligar neste aparelho</button>`:pushOk()&&avisoSt!=="bloq"&&!demo()?`<button class="pri" data-avl>Ligar avisos</button>`:""}</div>`;
     {const M=avisos.filter(a=>demo()||a.user_id===eu()),u=M[0],sete=M.filter(a=>Date.parse(a.em)>Date.now()-7*864e5);
     h+=`<div class="bk-sec">Avisos do celular (Android)</div><p class="bk-m">Com o app <b>MacroDroid</b> no celular, cada notificação do app do banco (compra, Pix) chega aqui em segundos, sem esperar o Meu Pluggy. A IA lê o texto e o gasto aparece em <b>Para confirmar</b>. Quando o banco mandar o mesmo movimento depois, o app liga os dois e não duplica.</p>
       <p class="bk-m">${u?`<span class="bk-b ok" style="margin:0 6px 0 0">recebendo</span>Último aviso deste login: ${new Date(u.em).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})} (${u.app?esc(u.app)+", ":""}${u.mov?"movimento de "+brl(u.valor):"não era movimento"}). ${sete.length} nos últimos 7 dias.`:"Nenhum aviso recebido ainda deste login."}</p>
