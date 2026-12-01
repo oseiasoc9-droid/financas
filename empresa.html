@@ -530,8 +530,9 @@ function fila(){
   /* avisos do celular: se o Pluggy já trouxe o mesmo movimento (mesma conta, valor e lado, até 3 dias), vale o do Pluggy */
   const doBanco=new Set();
   for(const a of avisos){if(!a.mov)continue;const t=avTx(a);if(doc.feito[t.id])continue;const valor=Math.round(Math.abs(+a.valor||0)*100)/100;if(valor<0.01||t.data<doc.inicio)continue;
-    /* aparece no lado da conta gravada; sem conta, nos dois lados (só para quem mandou o aviso) */
-    const c0=a.acc?doc.contas[a.acc]:null;if(a.acc){if(!c0||c0.lado!==P.lado||!c0.alvo||!meu(a.acc))continue}else if(!(demo()||a.user_id===eu()))continue;
+    /* aparece no lado da conta gravada; sem conta (a IA não soube qual, ex.: Itaú tem dois cartões), nos dois lados: para quem mandou,
+       para o dono (vê tudo) e, se é compra no cartão, também para o membro (a regra da caixa: ela vê todas as compras de cartão; 01/12/2026) */
+    const c0=a.acc?doc.contas[a.acc]:null;if(a.acc){if(!c0||c0.lado!==P.lado||!c0.alvo||!meu(a.acc))continue}else if(!(demo()||a.user_id===eu()||!membro()||(a.saida&&a.tipo==="cartao")))continue;
     /* conta escolhida no seletor e ainda não confirmada: o item fica aqui; se a conta é do outro lado, aparece o botão de mandar para lá */
     const ef=avEsc[a.id];if(ef&&ef!==a.acc){const ce=doc.contas[ef]||{},aqui=ce.lado===P.lado;out.push({t,c:aqui?ce:{},saida:!!a.saida,valor,data:t.data,alvo:aqui?ce.alvo:"",mover:aqui?"":ce.lado,fat:false,fp:null,pend:false,av:a});continue}
     if(!a.acc){out.push({t,c:{},saida:!!a.saida,valor,data:t.data,alvo:"",fat:false,fp:null,pend:false,av:a});continue}/* sem conta: a pessoa escolhe */
