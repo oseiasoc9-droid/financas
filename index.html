@@ -1404,27 +1404,35 @@ async function empDoc(key,fn){if(!sb)throw new Error("Aporte precisa do app cone
     if(ok)return nb;await sleepA(150+Math.random()*300)}
   throw new Error("Não consegui salvar na Empresa. Tente de novo.")}
 const empMes=(k,fn)=>empDoc("emp-m-"+k,b=>{const o=b&&Array.isArray(b.txs)?b:{kind:"emp-month",txs:[]};const r=fn(o.txs);return r===false?undefined:{...o,kind:"emp-month",txs:r||o.txs}});
-async function empMei(){let c=null;await empDoc("emp-cfg",b=>{c=b;return undefined});
-  const mei=((c&&c.cnpjs)||[]).find(x=>x.regime==="mei");if(!mei)throw new Error("Não achei o MEI da Tainá na Empresa (Configurar › Empresas).");
-  const fx=((c.fixas)||[]).find(f=>f.cnpj===mei.id&&f.cat==="DAS (pagamento)"),ct=fx&&/^conta:/.test(fx.pag||"")?fx.pag.slice(6):((c.contas||[]).find(x=>x.cnpj===mei.id)||{}).nome;
-  if(!ct)throw new Error("O MEI da Tainá não tem conta cadastrada na Empresa.");return {id:mei.id,nome:mei.nome||"MEI Tainá",conta:ct}}
+/* nome da conta do aporte do MEI (mesmo nome do empresa.html); se não existir na Empresa, é criada aqui (saldo 0) */
+const meiConta=c=>`Caixa MEI ${String(c.nome||"").replace(/\s*\(MEI\)\s*/i," ").trim()} (aporte)`;
+async function empMei(){let mei=null,conta="";
+  await empDoc("emp-cfg",b=>{const c=b||{};mei=(c.cnpjs||[]).find(x=>x.regime==="mei");if(!mei)return undefined;conta=meiConta(mei);
+    if((c.contas||[]).some(x=>x.nome===conta))return undefined;return {...c,kind:"emp-cfg",contas:[...(c.contas||[]),{nome:conta,tipo:"banco",cnpj:mei.id,ini:0}]}});
+  if(!mei)throw new Error("Não achei o MEI da Tainá na Empresa (Configurar › Empresas).");return {id:mei.id,nome:mei.nome||"MEI Tainá",conta}}
 const kAnt=(k,n)=>{const [y,m]=k.split("-").map(Number),d=new Date(y,m-1+n,1);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}`};
-async function empAporte({id,valor,data,obs}){const m=await empMei(),k=data.slice(0,7);
-  /* 1) qual DAS está sendo pago: entre as despesas "DAS (pagamento)" pendentes do MEI (de 12 meses antes a 1 depois do pagamento) vale a de valor mais
-     parecido com o do boleto; empate, a mais antiga. Sem nenhuma pendente, cria a despesa. A conta da despesa é a conta que recebe o aporte (zera o caixa). */
+/* Aporte: o valor pago pode cobrir um DAS ou vários de uma vez (ex.: R$ 183,19 = 96,85 + 86,34). Entre os DAS pendentes do MEI (12 meses antes até 1 depois)
+   vale a combinação que soma exatamente o valor, com menos itens e mais antigos; sem combinação exata, o de valor mais próximo; sem pendente, cria.
+   Os baixados passam a sair da conta do aporte (pag), que recebe a entrada "Aporte do sócio": o caixa do MEI fica em zero. Devolve as datas baixadas. */
+async function empAporte({id,valor,data,obs}){const m=await empMei(),k=data.slice(0,7),pag="conta:"+m.conta;
   const ks=await sb.from("docs").select("key").eq("user_id",user.id).like("key","emp-m-%");if(ks.error)throw ks.error;
   const cand=[];for(const r of ks.data||[]){const kk=r.key.slice(6);if(kk<kAnt(k,-12)||kk>kAnt(k,1))continue;await empMes(kk,L=>{for(const t of L)if(t.k==="desp"&&t.cnpj===m.id&&t.cat==="DAS (pagamento)"&&(t.ap===id||t.pago===false))cand.push({kk,t});return false})}
-  cand.sort((x,y)=>(x.t.ap===id?-1:0)-(y.t.ap===id?-1:0)||Math.abs((+x.t.valor||0)-valor)-Math.abs((+y.t.valor||0)-valor)||x.t.data.localeCompare(y.t.data));
-  const c=cand[0];let conta=m.conta,quando="";
-  if(c){const cp=/^conta:/.test(c.t.pag||"")?c.t.pag.slice(6):"";if(cp)conta=cp;quando=c.t.data;
-    await empMes(c.kk,L=>L.map(t=>t.id===c.t.id?{...t,pago:true,ap:id,apAntes:t.ap===id?t.apAntes:{valor:t.valor},valor:r2(valor)}:t))}
-  else await empMes(k,L=>[...L.filter(t=>t.id!=="ap-d-"+id),{id:"ap-d-"+id,k:"desp",desc:"DAS MEI Tainá",cat:"DAS (pagamento)",valor:r2(valor),cnpj:m.id,pag:"conta:"+m.conta,intl:false,pago:true,data,ap:id,apNovo:true,obs:"Lançado pelo aporte"}]);
-  /* 2) a entrada do aporte, na conta da despesa */
-  await empMes(k,L=>[...L.filter(t=>t.id!=="ap-"+id),{id:"ap-"+id,k:"rec",aporte:true,desc:"Aporte do sócio · DAS MEI",conta,valor:r2(valor),cnpj:m.id,data,obs:obs||"Pago com dinheiro pessoal"}]);
-  return quando}
+  cand.sort((x,y)=>x.t.data.localeCompare(y.t.data));
+  let esc=cand.filter(c=>c.t.ap===id);/* repetir o mesmo aporte (mesmo id) pega os mesmos */
+  if(!esc.length){const C=cand.slice(0,12);let melhor=null;
+    for(let b=1;b<(1<<C.length);b++){let sm=0,n=0,idx=0;for(let i=0;i<C.length;i++)if(b&(1<<i)){sm+=+C[i].t.valor||0;n++;idx+=i}
+      if(Math.abs(sm-valor)<0.011&&(!melhor||n<melhor.n||(n===melhor.n&&idx<melhor.idx)))melhor={b,n,idx}}
+    if(melhor)esc=C.filter((c,i)=>melhor.b&(1<<i));
+    else if(C.length)esc=[C.slice().sort((x,y)=>Math.abs((+x.t.valor||0)-valor)-Math.abs((+y.t.valor||0)-valor))[0]]}
+  const unico=esc.length===1&&Math.abs((+esc[0].t.valor||0)-valor)>=0.011;/* um só DAS com valor diferente (multa, juros): vale o valor pago */
+  for(const kk of new Set(esc.map(c=>c.kk)))await empMes(kk,L=>L.map(t=>{const c=esc.find(e=>e.t.id===t.id);return c?{...t,pago:true,pag,ap:id,apAntes:t.ap===id?t.apAntes:{valor:t.valor,pag:t.pag},...(unico?{valor:r2(valor)}:{})}:t}));
+  if(!esc.length)await empMes(k,L=>[...L.filter(t=>t.id!=="ap-d-"+id),{id:"ap-d-"+id,k:"desp",desc:"DAS MEI Tainá",cat:"DAS (pagamento)",valor:r2(valor),cnpj:m.id,pag,intl:false,pago:true,data,ap:id,apNovo:true,obs:"Lançado pelo aporte"}]);
+  await empMes(k,L=>[...L.filter(t=>t.id!=="ap-"+id),{id:"ap-"+id,k:"rec",aporte:true,desc:"Aporte do sócio · DAS MEI",conta:m.conta,valor:r2(valor),cnpj:m.id,data,obs:obs||"Pago com dinheiro pessoal"}]);
+  return esc.map(c=>c.t.data)}
 async function empAporteDesfaz(t){const id=t.id,k=t.data.slice(0,7);
   await empMes(k,L=>L.some(x=>x.id==="ap-"+id)?L.filter(x=>x.id!=="ap-"+id):false);
-  for(let n=-12;n<=1;n++){const kk=kAnt(k,n);await empMes(kk,L=>{const d=L.find(x=>x.ap===id);if(!d)return false;return d.apNovo?L.filter(x=>x!==d):L.map(x=>{if(x!==d)return x;const o={...x,pago:false,valor:x.apAntes?x.apAntes.valor:x.valor};delete o.ap;delete o.apAntes;return o})})}}
+  for(let n=-12;n<=1;n++)await empMes(kAnt(k,n),L=>{if(!L.some(x=>x.ap===id))return false;
+    return L.filter(x=>!(x.ap===id&&x.apNovo)).map(x=>{if(x.ap!==id)return x;const o={...x,pago:false,valor:x.apAntes?x.apAntes.valor:x.valor,pag:x.apAntes&&x.apAntes.pag?x.apAntes.pag:x.pag};delete o.ap;delete o.apAntes;return o})})}
 const bancoPessoal={lado:"p",sb:()=>sb,user:()=>user,
   transferencia:true,/* Pix entre contas do app vira uma transferência só (veja fila no bloco BANCO) */
   faturaDe,
@@ -1451,7 +1459,7 @@ const bancoPessoal={lado:"p",sb:()=>sb,user:()=>user,
   /* acertar: o saldo inicial muda pela diferença e fica marcado quando (ref); lançamento que chegar depois com data anterior não conta de novo */
   async acertar(nome,dif,data){const c=(cfg.contas||[]).find(c=>c.nome===nome);if(!c)throw new Error("Conta não encontrada");c.inicial=r2((+c.inicial||0)+dif);c.ref={d:data||todayS,ts:Date.now()};render();await saveCfg(true)},
   recentes:()=>all().filter(t=>t.desc&&t.cat&&t.tipo!=="t"&&!t.prev).sort((a,b)=>(b.ts||0)-(a.ts||0)).slice(0,60).map(t=>`${t.desc} → ${t.cat}`),
-  async lancar(L){const ids=[],apId=new Map(L.filter(x=>x.saida&&x.cat==="ap:mei"&&x.alvo.startsWith("conta:")).map(x=>[x,uid("t-")]));for(const [x,id] of apId){const q=await empAporte({id,valor:Math.round(x.valor*100)/100,data:x.data,obs:x.obs});toast(q?`DAS de ${q.slice(8)}/${q.slice(5,7)} marcado como pago na Empresa`:"DAS lançado na Empresa",false)}
+  async lancar(L){const ids=[],apId=new Map(L.filter(x=>x.saida&&x.cat==="ap:mei"&&x.alvo.startsWith("conta:")).map(x=>[x,uid("t-")]));for(const [x,id] of apId){const q=await empAporte({id,valor:Math.round(x.valor*100)/100,data:x.data,obs:x.obs});toast(q.length?`DAS ${q.map(d=>d.slice(8)+"/"+d.slice(5,7)).join(" e ")} baixado${q.length>1?"s":""} na Empresa`:"DAS lançado na Empresa",false)}
     const list=L.map(x=>{const id=apId.get(x)||uid("t-");ids.push(id);const card=x.alvo.startsWith("card:")?x.alvo.slice(5):"",conta=card?"":x.alvo.slice(6);
     const valor=Math.round(x.valor*100)/100;
     if(apId.has(x))return {id,tipo:"t",valor,desc:"Aporte no MEI Tainá",obs:x.obs,cat:"",classe:"",conta:"",cartao:"",parcela:"",status:"pago",data:x.data,de:conta,para:"MEI Tainá (aporte)",aporte:"mei",ts:Date.now()};
@@ -1836,6 +1844,7 @@ function openTr(t,pre){trEditing=t||null;$("terr").textContent="";const ns=conta
   fillSelect($("tde"),ns,t?t.de:(pre&&pre.de)||ns[0]);fillSelect($("tpara"),ns,t?t.para:(pre&&pre.para)||ns[1]);
   $("tv").value=t?(+t.valor).toLocaleString("pt-BR",{minimumFractionDigits:2}):"";$("tobs").value=t?t.obs||"":"";
   $("tdt").value=t?t.data:(curK()===todayS.slice(0,7)?todayS:`${curK()}-01`);$("ttitle").textContent=t?"Editar transferência":"Transferência";
+  {const o=document.createElement("option");o.value="__mei";o.textContent="Aporte no MEI Tainá (paga o DAS)";$("tpara").appendChild(o)}
   $("tov").classList.add("on");setTimeout(()=>$("tv").focus(),30)}
 $("trbtn").onclick=()=>openTr();
 $("trbtn2").onclick=()=>{const b=(cfg.contas||[]).find(c=>c.tipo==="caixinha"),a=(cfg.contas||[]).find(c=>c.tipo!=="caixinha");openTr(null,{de:a&&a.nome,para:b&&b.nome})};
@@ -1845,6 +1854,8 @@ $("tform").addEventListener("submit",async e=>{e.preventDefault();const v=parseM
   if($("tde").value===$("tpara").value){$("terr").textContent="Escolha contas diferentes.";return}
   if(!$("tdt").value){$("terr").textContent="Escolha a data.";return}
   const t={...(trEditing||{}),id:trEditing?trEditing.id:uid("x-"),tipo:"t",valor:r2(v),desc:"Transferência",obs:$("tobs").value.trim(),de:$("tde").value,para:$("tpara").value,status:"pago",data:$("tdt").value,cat:"",classe:"",conta:"",cartao:"",parcela:"",ts:trEditing?trEditing.ts:Date.now()};
+  /* "Aporte no MEI Tainá": sai da conta, não é gasto, e a Empresa baixa o DAS e lança o aporte (mesmo caminho do 🏦) */
+  if(t.para==="__mei"){$("tov").classList.remove("on");try{const q=await empAporte({id:t.id,valor:t.valor,data:t.data,obs:t.obs});t.para="MEI Tainá (aporte)";t.desc="Aporte no MEI Tainá";t.aporte="mei";await saveTxs([t]);toast(q.length?`Aporte lançado. DAS ${q.map(d=>d.slice(8)+"/"+d.slice(5,7)).join(" e ")} baixado${q.length>1?"s":""} na Empresa`:"Aporte lançado e DAS criado na Empresa",false)}catch(err){toast("Não consegui lançar o aporte: "+(err.message||err),false)}return}
   $("tov").classList.remove("on");await saveTxs([t]);toast("Transferência salva",false)});
 
 function toast(msg,undo,fn){$("tmsg").textContent=msg;undoFn=undo?fn:null;$("tundo").style.display=undo?"":"none";$("toast").classList.add("on");clearTimeout(tt);tt=setTimeout(()=>{$("toast").classList.remove("on");undoFn=null},6000)}
